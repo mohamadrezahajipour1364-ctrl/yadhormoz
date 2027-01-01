@@ -111,12 +111,14 @@ jobs:
 
           internet_permission = '    <uses-permission android:name="android.permission.INTERNET" />'
           if "android.permission.INTERNET" not in source:
-              source, count = re.subn(
-                  r'(<application\\b)',
-                  internet_permission + r'\\n\\1',
-                  source,
-                  count=1
+              if "<application" not in source:
+                  raise SystemExit("Android application tag was not found")
+              source = source.replace(
+                  "<application",
+                  internet_permission + "\\n    <application",
+                  1
               )
+              count = 1
               if count != 1:
                   raise SystemExit("Could not insert INTERNET permission into AndroidManifest.xml")
 
