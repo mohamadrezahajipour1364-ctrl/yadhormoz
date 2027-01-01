@@ -153,6 +153,12 @@ final class YadHormoz_Mobile_API {
 			'/member/memorials/(?P<id>\\d+)',
 			array(
 				array(
+					'methods' => WP_REST_Server::READABLE,
+					'callback' => array( __CLASS__, 'member_memorial_detail' ),
+					'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
+					'args' => array( 'id' => array( 'sanitize_callback' => 'absint' ) ),
+				),
+				array(
 					'methods' => 'PUT',
 					'callback' => array( __CLASS__, 'save_member_memorial' ),
 					'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
@@ -722,6 +728,39 @@ final class YadHormoz_Mobile_API {
 			);
 		}
 		return rest_ensure_response( array( 'ok' => true, 'items' => $items, 'count' => count( $items ) ) );
+	}
+
+	/** Return editable data for a memorial owned by the authenticated member. */
+	public static function member_memorial_detail( WP_REST_Request $request ) {
+		$id = absint( $request['id'] );
+		$post = get_post( $id );
+		$user = wp_get_current_user();
+		if ( ! $post || 'vcm_memorial' !== $post->post_type || (int) $post->post_author !== (int) $user->ID ) {
+			return new WP_Error( 'memorial_forbidden', 'این صفحه متعلق به حساب شما نیست.', array( 'status' => 403 ) );
+		}
+		$settings = get_option( 'vcmmp_settings', array() );
+		$fields = array();
+		$labels = array();
+		foreach ( (array) ( $settings['fields'] ?? array() ) as $field ) {
+			if ( ! is_array( $field ) || empty( $field['key'] ) || empty( $field['label'] ) ) { continue; }
+			$key = sanitize_key( $field['key'] );
+			$fields[$key] = (string) get_post_meta( $id, '_vcmmp_custom_' . $key, true );
+			$labels[$key] = sanitize_text_field( $field['label'] );
+		}
+		return rest_ensure_response( array(
+			'ok' => true,
+			'id' => $id,
+			'title' => get_the_title( $post ),
+			'title_prefix' => (string) get_post_meta( $id, '_vcmmp_title_prefix', true ),
+			'fields' => $fields,
+			'field_labels' => $labels,
+			'burial_lat' => (string) get_post_meta( $id, '_vcmmp_burial_lat', true ),
+			'burial_lng' => (string) get_post_meta( $id, '_vcmmp_burial_lng', true ),
+			'portrait' => get_the_post_thumbnail_url( $post, 'large' ) ?: '',
+			'gravestone' => ( absint( get_post_meta( $id, '_vcmmp_gravestone_id', true ) ) ? wp_get_attachment_image_url( absint( get_post_meta( $id, '_vcmmp_gravestone_id', true ) ), 'large' ) : '' ),
+			'status' => $post->post_status,
+			'payment_status' => (string) get_post_meta( $id, '_vcmmp_payment_status', true ),
+		) );
 	}
 
 	/** Save a member-owned memorial using the plugin's configured fields and fee mode. */
