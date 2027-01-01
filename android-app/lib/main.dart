@@ -337,6 +337,12 @@ class _HomePageState extends State<HomePage> {
       ));
       return;
     }
+    if ((item['post_type'] == 'post' || item['post_type'] == 'page') && item['id'] != null) {
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ContentDetailPage(id: int.tryParse(item['id'].toString()) ?? 0),
+      ));
+      return;
+    }
     await openUrl(item['url']?.toString() ?? '');
   }
 
@@ -664,6 +670,58 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
+
+class ContentDetailPage extends StatefulWidget {
+  const ContentDetailPage({super.key, required this.id});
+  final int id;
+  @override
+  State<ContentDetailPage> createState() => _ContentDetailPageState();
+}
+
+class _ContentDetailPageState extends State<ContentDetailPage> {
+  late Future<Map<String, dynamic>> request;
+  @override
+  void initState() { super.initState(); request = load(); }
+  Future<Map<String, dynamic>> load() async {
+    final response = await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/content/${widget.id}')).timeout(const Duration(seconds: 20));
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
+      throw Exception(data is Map ? data['message'] ?? 'مطلب دریافت نشد.' : 'مطلب دریافت نشد.');
+    }
+    return Map<String, dynamic>.from(data);
+  }
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('مطالب یاد هرمز')),
+      body: FutureBuilder<Map<String, dynamic>>(
+        future: request,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+          if (snapshot.hasError || !snapshot.hasData) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(snapshot.error?.toString().replaceFirst('Exception: ', '') ?? 'خطا در دریافت مطلب')));
+          final data = snapshot.data!;
+          final image = data['image']?.toString() ?? '';
+          final categories = (data['categories'] as List? ?? []).map((e) => e.toString()).join('، ');
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            if (image.isNotEmpty) ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.network(image, width: double.infinity, height: 230, fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox(height: 80, child: Center(child: Icon(Icons.broken_image_outlined)))),
+            ),
+            const SizedBox(height: 16),
+            Text(data['title']?.toString() ?? '', style: const TextStyle(color: Color(0xFFF1C979), fontSize: 23, fontWeight: FontWeight.bold)),
+            if (categories.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7), child: Text(categories, style: const TextStyle(color: Colors.white60))),
+            if ((data['ceremony_label'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(data['ceremony_label'].toString(), style: const TextStyle(color: Color(0xFFF1C979), fontWeight: FontWeight.bold))),
+            if ((data['ceremony_date'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('تاریخ مراسم: ${data['ceremony_date']}')),
+            const Divider(height: 28, color: Color(0xFF5A4526)),
+            SelectableText(data['content']?.toString() ?? data['excerpt']?.toString() ?? '', style: const TextStyle(fontSize: 15, height: 1.9)),
+          ]);
+        },
+      ),
+    ),
+  );
+}
 
 class MemorialDetailPage extends StatefulWidget {
   const MemorialDetailPage({super.key, required this.id});
