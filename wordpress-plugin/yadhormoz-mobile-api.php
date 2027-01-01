@@ -714,6 +714,7 @@ final class YadHormoz_Mobile_API {
 		if ( false === $inserted ) {
 			return new WP_Error( 'relation_exists', 'این نسبت قبلاً ثبت شده یا ذخیره آن ناموفق بوده است.', array( 'status' => 409 ) );
 		}
+		$manual_relation_id = (int) $wpdb->insert_id;
 		$reverse_added = false;
 		if ( '' !== $reverse ) {
 			$exists = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE memorial_id=%d AND related_memorial_id=%d LIMIT 1", $related_id, $memorial_id ) );
@@ -724,7 +725,7 @@ final class YadHormoz_Mobile_API {
 		$message = 'نسبت خانوادگی ثبت شد.';
 		if ( $reverse_added ) { $message .= ' نسبت معکوس نیز ثبت شد.'; }
 		elseif ( '' !== $reverse ) { $message .= ' نسبت معکوس به دلیل وجود رابطه قبلی ثبت نشد.'; }
-		return rest_ensure_response( array( 'ok' => true, 'id' => (int) $wpdb->insert_id, 'reciprocal_added' => $reverse_added, 'message' => $message ) );
+		return rest_ensure_response( array( 'ok' => true, 'id' => $manual_relation_id, 'reciprocal_added' => $reverse_added, 'message' => $message ) );
 	}
 
 	public static function delete_family_relation( WP_REST_Request $request ) {
