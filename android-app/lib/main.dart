@@ -684,6 +684,11 @@ class _HomePageState extends State<HomePage> {
                     else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => CreateMemorialPage(token: authToken!))); }
                   } else if (label.contains('معرفی') && label.contains('چهره')) {
                     Navigator.of(context).push(MaterialPageRoute(builder: (_) => PersonSuggestionPage(token: authToken)));
+                  } else if (label.contains('ثبت اعلامیه') || label.contains('اعلامیه‌های من')) {
+                    if (authToken == null) { showAccountDialog(); }
+                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAnnouncementsPage(token: authToken!))); }
+                  } else if (label.contains('اعلامیه') || label.contains('مراسم')) {
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'announcements', title: label)));
                   } else if (label.contains('تبلیغ')) {
                     if (authToken == null) { showAccountDialog(); }
                     else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAdsPage(token: authToken!))); }
