@@ -1158,6 +1158,7 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
           final fields = data['fields'] is Map ? Map<String, dynamic>.from(data['fields']) : <String, dynamic>{};
           final fieldLabels = data['field_labels'] is Map ? Map<String, dynamic>.from(data['field_labels']) : <String, dynamic>{};
           final notes = data['notes'] is List ? (data['notes'] as List).whereType<Map>().toList() : <Map>[];
+          final familyRelations = data['family_relations'] is List ? (data['family_relations'] as List).whereType<Map>().toList() : <Map>[];
           final lat = double.tryParse(data['burial_lat']?.toString() ?? '');
           final lng = double.tryParse(data['burial_lng']?.toString() ?? '');
           return ListView(padding: const EdgeInsets.all(16), children: [
@@ -1214,6 +1215,23 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
                   ),
                 ]),
               ))),
+            ],
+            if (familyRelations.isNotEmpty) ...[
+              const Padding(padding: EdgeInsets.only(top: 18, bottom: 8), child: Text('نسبت‌های خانوادگی', style: TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold))),
+              ...familyRelations.map((relation) {
+                final relatedId = int.tryParse(relation['id']?.toString() ?? '') ?? 0;
+                final image = relation['image']?.toString() ?? '';
+                return Card(
+                  color: const Color(0xFF151410),
+                  child: ListTile(
+                    leading: image.isEmpty ? const CircleAvatar(child: Icon(Icons.person_outline)) : ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(image, width: 44, height: 44, fit: BoxFit.cover)),
+                    title: Text(relation['title']?.toString() ?? ''),
+                    subtitle: Text(relation['relationship']?.toString() ?? ''),
+                    trailing: const Icon(Icons.chevron_left, color: Color(0xFFC9953F)),
+                    onTap: relatedId > 0 ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialDetailPage(id: relatedId, token: widget.token))) : null,
+                  ),
+                );
+              }),
             ],
           ]);
         },
