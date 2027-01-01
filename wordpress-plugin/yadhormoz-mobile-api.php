@@ -1286,7 +1286,7 @@ final class YadHormoz_Mobile_API {
 				update_post_meta( $saved, '_vcmmp_fee_amount', $pay_amount );
 				update_post_meta( $saved, '_vcmmp_payment_method', $payment_method );
 				if ( 'online' === $payment_method && class_exists( 'WooCommerce' ) ) {
-					$order = wc_create_order( array( 'customer_id' => (int) $user->ID ) );
+					$order = wc_create_order( array( 'customer_id' => (int) $user_id ) );
 					if ( is_wp_error( $order ) ) { wp_delete_post( $saved, true ); return new WP_Error( 'checkout_order_failed', 'ایجاد سفارش پرداخت ممکن نشد: ' . $order->get_error_message(), array( 'status' => 500 ) ); }
 					$order_amount = ( function_exists( 'get_woocommerce_currency' ) && 'IRR' === get_woocommerce_currency() ) ? ( (float) $pay_amount * 10 ) : (float) $pay_amount;
 					$fee = new WC_Order_Item_Fee();
@@ -1296,7 +1296,7 @@ final class YadHormoz_Mobile_API {
 					if ( method_exists( $fee, 'set_tax_status' ) ) { $fee->set_tax_status( 'none' ); }
 					$order->add_item( $fee );
 					$order->update_meta_data( '_vcmmp_memorial_id', $saved );
-					$order->update_meta_data( '_vcmmp_memorial_owner', (int) $user->ID );
+					$order->update_meta_data( '_vcmmp_memorial_owner', (int) $user_id );
 					$order->calculate_totals();
 					$order->save();
 					update_post_meta( $saved, '_vcmmp_order_id', $order->get_id() );
