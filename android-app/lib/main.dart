@@ -838,7 +838,7 @@ class _PersonSuggestionPageState extends State<PersonSuggestionPage> {
     return result;
   }
 
-  Future<void> submit(Map<String, dynamic> schema) async {
+  Future<void> submit() async {
     if (name.text.trim().isEmpty || category == null || !permission || (widget.token == null && submitter.text.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام، دسته‌بندی، نام معرفی‌کننده و تأیید صحت اطلاعات الزامی است.')));
       return;
@@ -946,7 +946,7 @@ class _PersonSuggestionPageState extends State<PersonSuggestionPage> {
             ),
             const SizedBox(height: 14),
             FilledButton.icon(
-              onPressed: sending ? null : () => submit(schema),
+              onPressed: sending ? null : submit,
               icon: sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send),
               label: const Text('ارسال برای بررسی مدیریت'),
             ),
