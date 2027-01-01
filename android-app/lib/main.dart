@@ -168,7 +168,7 @@ class _HomePageState extends State<HomePage> {
           if (register) _searchField(name, 'نام و نام خانوادگی'),
           if (register) _searchField(phone, 'شماره موبایل (مثلاً 09123456789)'),
           _searchField(login, register ? 'نام کاربری دلخواه' : 'نام کاربری یا شماره موبایل'),
-          _searchField(password, 'رمز عبور'),
+          Padding(padding: const EdgeInsets.only(bottom: 10), child: TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'رمز عبور', filled: true, fillColor: Color(0xFF0D0C0A), border: OutlineInputBorder()))),
           if (register) const Text('رمز عبور باید حداقل ۸ نویسه باشد.', style: TextStyle(color: Colors.white60)),
         ])),
         actions: [
