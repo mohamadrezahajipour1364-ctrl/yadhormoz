@@ -998,6 +998,17 @@ final class YadHormoz_Mobile_API {
 		);
 		$articles = self::serialize_posts( $articles_query->posts );
 
+		$mobile_menu_settings = get_option( 'hmbm_settings', array() );
+		$mobile_menu_items = array();
+		foreach ( (array) ( $mobile_menu_settings['items'] ?? array() ) as $menu_item ) {
+			if ( ! is_array( $menu_item ) || empty( $menu_item['label'] ) || empty( $menu_item['url'] ) ) { continue; }
+			$mobile_menu_items[] = array(
+				'label' => sanitize_text_field( $menu_item['label'] ),
+				'icon' => sanitize_text_field( $menu_item['icon'] ?? '•' ),
+				'url' => esc_url_raw( $menu_item['url'] ),
+			);
+		}
+
 		$navigation = array();
 		$locations = get_nav_menu_locations();
 		$menu_id = absint( $locations['primary'] ?? 0 );
@@ -1047,6 +1058,7 @@ final class YadHormoz_Mobile_API {
 				'advertisements' => $category ? self::category_posts( (string) $category->slug, $advertisement_limit ) : array(),
 				'articles' => $articles,
 				'navigation' => $navigation,
+				'mobile_menu' => array( 'enabled' => ! empty( $mobile_menu_settings['enabled'] ), 'items' => $mobile_menu_items ),
 				'footer' => array(
 					'brand_visible' => self::theme_flag( 'yg_show_footer_brand', true ),
 					'about' => self::theme_value( 'yg_footer_about', 'یاد و نام عزیزانمان در دل‌ها زنده و جاودان است.' ),
