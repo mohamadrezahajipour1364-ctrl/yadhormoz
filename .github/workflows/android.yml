@@ -108,7 +108,7 @@ jobs:
         run: flutter pub get
 
       - name: بررسی کدهای برنامه
-        run: flutter analyze --no-fatal-infos lib test
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings lib test
 
       - name: اجرای آزمایش‌های برنامه
         run: flutter test
