@@ -1082,7 +1082,11 @@ final class YadHormoz_Mobile_API {
 					),
 				),
 				'links' => array(
+					'memorials' => get_post_type_archive_link( 'vcm_memorial' ) ?: home_url( '/' ),
 					'people' => home_url( '/chehreha/' ),
+					'announcements' => ( get_category_by_slug( 'announcement' ) ? get_category_link( get_category_by_slug( 'announcement' )->term_id ) : home_url( '/' ) ),
+					'advertisements' => $category ? get_category_link( $category->term_id ) : home_url( '/' ),
+					'articles' => ( get_option( 'page_for_posts' ) ? get_permalink( (int) get_option( 'page_for_posts' ) ) : home_url( '/' ) ),
 					'member_panel' => self::portal_url(),
 					'contact_phone' => self::theme_value( 'yg_footer_phone', '' ),
 				),
