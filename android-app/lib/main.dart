@@ -147,6 +147,8 @@ class _HomePageState extends State<HomePage> {
         actions: [
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberProfilePage(token: authToken ?? '', initial: Map<String, dynamic>.from(account ?? {}), onSaved: (user) { if (mounted) setState(() => account = user); }, onPasswordChanged: () async { await secureStorage.delete(key: 'yhm_mobile_token'); if (mounted) setState(() { authToken = null; account = null; }); }))); }, child: const Text('ویرایش اطلاعات حساب')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken ?? ''))); }, child: const Text('صفحات یادبود من')),
+          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportTicketsPage(token: authToken ?? ''))); }, child: const Text('تیکت‌های پشتیبانی')),
+          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => FamilyRelationsPage(token: authToken ?? ''))); }, child: const Text('نسبت‌های خانوادگی')),
           TextButton(onPressed: () { Navigator.pop(ctx); logout(); }, child: const Text('خروج از حساب')),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
         ],
@@ -970,4 +972,81 @@ class _MemorialTransferPageState extends State<MemorialTransferPage>{
       FilledButton(onPressed:sending?null:submit,child:sending?const CircularProgressIndicator():const Text('ارسال برای تأیید مدیر')),
     ]),
   ));
+}
+
+
+class SupportTicketsPage extends StatefulWidget {
+  final String token;
+  const SupportTicketsPage({super.key, required this.token});
+  @override
+  State<SupportTicketsPage> createState() => _SupportTicketsPageState();
+}
+class _SupportTicketsPageState extends State<SupportTicketsPage> {
+  static const base = 'https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/tickets';
+  bool loading = true;
+  String error = '';
+  List<Map<String,dynamic>> items = [];
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    setState(() { loading=true; error=''; });
+    try {
+      final r=await http.get(Uri.parse(base),headers:{'Authorization':'Bearer ${widget.token}'}).timeout(const Duration(seconds:20));
+      final d=jsonDecode(utf8.decode(r.bodyBytes));
+      if(r.statusCode!=200 || d is! Map || d['ok']!=true) throw Exception(d is Map ? d['message']??'خطا در دریافت تیکت‌ها' : 'خطا');
+      if(mounted) setState(()=>items=(d['items'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e)).toList());
+    } catch(e) { if(mounted) setState(()=>error=e.toString().replaceFirst('Exception: ','')); }
+    finally { if(mounted) setState(()=>loading=false); }
+  }
+  Future<void> create() async {
+    final subject=TextEditingController(), message=TextEditingController();
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      title:const Text('ثبت تیکت پشتیبانی'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        TextField(controller:subject,decoration:const InputDecoration(labelText:'موضوع')),
+        TextField(controller:message,minLines:4,maxLines:7,decoration:const InputDecoration(labelText:'شرح درخواست')),
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ثبت'))],
+    ));
+    if(ok!=true || subject.text.trim().isEmpty || message.text.trim().isEmpty) return;
+    try {
+      final r=await http.post(Uri.parse(base),headers:{'Authorization':'Bearer ${widget.token}','Content-Type':'application/json'},body:jsonEncode({'subject':subject.text.trim(),'message':message.text.trim(),'department':'support','priority':'normal'}));
+      final d=jsonDecode(utf8.decode(r.bodyBytes));
+      if(r.statusCode>=300 || d is! Map || d['ok']!=true) throw Exception(d is Map?d['message']??'ثبت نشد':'ثبت نشد');
+      await load();
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تیکت ثبت شد.')));
+    } catch(e) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ','')))); }
+  }
+  @override
+  Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('تیکت‌های پشتیبانی'),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh))]),
+    floatingActionButton:FloatingActionButton.extended(onPressed:create,icon:const Icon(Icons.add),label:const Text('تیکت جدید')),
+    body:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?Center(child:Text(error)):items.isEmpty?const Center(child:Text('هنوز تیکتی ثبت نکرده‌اید.')):RefreshIndicator(onRefresh:load,child:ListView.builder(itemCount:items.length,itemBuilder:(ctx,i){final x=items[i];return Card(child:ListTile(title:Text(x['subject']?.toString()??''),subtitle:Text('${x['ticket_number']??''} • ${x['department']??''}'),trailing:Text(x['status']?.toString()??''),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>TicketDetailPage(token:widget.token,id:int.parse(x['id'].toString())))).then((_)=>load())));})));
+}
+
+class TicketDetailPage extends StatefulWidget {
+  final String token; final int id;
+  const TicketDetailPage({super.key,required this.token,required this.id});
+  @override
+  State<TicketDetailPage> createState()=>_TicketDetailPageState();
+}
+class _TicketDetailPageState extends State<TicketDetailPage>{
+  Map<String,dynamic>? data; bool loading=true; final reply=TextEditingController();
+  Future<void> load() async { try {final r=await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/tickets/${widget.id}'),headers:{'Authorization':'Bearer ${widget.token}'});final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode!=200||d is! Map||d['ok']!=true)throw Exception(d is Map?d['message']??'خطا':'خطا');if(mounted)setState(()=>data=d);}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>loading=false);} }
+  @override void initState(){super.initState();load();}
+  Future<void> send() async {if(reply.text.trim().isEmpty)return;final r=await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/tickets/${widget.id}/reply'),headers:{'Authorization':'Bearer ${widget.token}','Content-Type':'application/json'},body:jsonEncode({'message':reply.text.trim()}));final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode>=300||d is! Map||d['ok']!=true){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(d is Map?d['message']??'ارسال نشد':'ارسال نشد')));return;}reply.clear();setState(()=>loading=true);await load();}
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گفت‌وگوی پشتیبانی')),body:loading?const Center(child:CircularProgressIndicator()):data==null?const Center(child:Text('تیکت در دسترس نیست')):Column(children:[Expanded(child:ListView(padding:const EdgeInsets.all(14),children:[Text(data!['ticket']?['subject']?.toString()??'',style:Theme.of(context).textTheme.titleLarge),...(data!['messages'] as List? ?? []).map((m)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['sender_role']=='admin'?'پشتیبانی':'شما',style:const TextStyle(color:Color(0xFFF1C979))),const SizedBox(height:6),Text(m['message']?.toString()??'')]))))])),Padding(padding:const EdgeInsets.all(12),child:Row(children:[Expanded(child:TextField(controller:reply,decoration:const InputDecoration(hintText:'پاسخ شما'))),IconButton(onPressed:send,icon:const Icon(Icons.send,color:Color(0xFFF1C979)))]))]));
+}
+
+class FamilyRelationsPage extends StatefulWidget {
+  final String token;
+  const FamilyRelationsPage({super.key,required this.token});
+  @override State<FamilyRelationsPage> createState()=>_FamilyRelationsPageState();
+}
+class _FamilyRelationsPageState extends State<FamilyRelationsPage>{
+  List<Map<String,dynamic>> memorials=[]; int? selected; List<Map<String,dynamic>> relations=[]; bool loading=true; String error='';
+  @override void initState(){super.initState();load();}
+  Future<void> load() async {try{final r=await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials'),headers:{'Authorization':'Bearer ${widget.token}'});final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode!=200||d is! Map)throw Exception('دریافت صفحات ناموفق بود');memorials=(d['items'] as List? ?? d['memorials'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e)).toList();if(memorials.isNotEmpty){selected??=int.tryParse(memorials.first['id'].toString());await loadRelations();}}catch(e){error=e.toString();}finally{if(mounted)setState(()=>loading=false);}}
+  Future<void> loadRelations() async {if(selected==null)return;final r=await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-relations?memorial_id=$selected'),headers:{'Authorization':'Bearer ${widget.token}'});final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode==200&&d is Map&&d['ok']==true){relations=(d['items'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e)).toList();if(mounted)setState((){});}}
+  Future<void> add() async {if(selected==null)return;final term=TextEditingController(),rel=TextEditingController();Map<String,dynamic>? chosen;await showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(title:const Text('ثبت نسبت خانوادگی'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:term,decoration:const InputDecoration(labelText:'نام متوفی موردنظر')),TextField(controller:rel,decoration:const InputDecoration(labelText:'نسبت با این متوفی')),const Text('برای انتخاب متوفی، شناسه صفحه را در بخش زیر وارد کنید.')]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),FilledButton(onPressed:()async{try{final r=await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-search?memorial_id=$selected&term=${Uri.encodeQueryComponent(term.text)}'),headers:{'Authorization':'Bearer ${widget.token}'});final d=jsonDecode(utf8.decode(r.bodyBytes));final list=(d['items'] as List? ?? []);if(list.isEmpty)throw Exception('موردی پیدا نشد');chosen=Map<String,dynamic>.from(list.first);refresh();}catch(e){ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}},child:const Text('جست‌وجو')),if(chosen!=null)Text(chosen!['title']?.toString()??''),if(chosen!=null)FilledButton(onPressed:()async{final r=await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-relations'),headers:{'Authorization':'Bearer ${widget.token}','Content-Type':'application/json'},body:jsonEncode({'memorial_id':selected,'related_memorial_id':chosen!['id'],'relationship':rel.text.trim()}));final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode<300&&d is Map&&d['ok']==true){if(ctx.mounted)Navigator.pop(ctx);await loadRelations();}else{ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(d is Map?d['message']??'ثبت نشد':'ثبت نشد')));}},child:const Text('ثبت نسبت'))])));}
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('نسبت‌های خانوادگی')),floatingActionButton:FloatingActionButton.extended(onPressed:add,icon:const Icon(Icons.add),label:const Text('ثبت نسبت')),body:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?Center(child:Text(error)):Column(children:[Padding(padding:const EdgeInsets.all(12),child:DropdownButton<int>(isExpanded:true,value:selected,items:memorials.map((m)=>DropdownMenuItem(value:int.tryParse(m['id'].toString()),child:Text(m['title']?.toString()??''))).toList(),onChanged:(v)async{setState(()=>selected=v);await loadRelations();})),Expanded(child:relations.isEmpty?const Center(child:Text('نسبتی ثبت نشده است.')):ListView.builder(itemCount:relations.length,itemBuilder:(ctx,i){final x=relations[i];return ListTile(title:Text(x['title']?.toString()??''),subtitle:Text(x['relationship']?.toString()??''),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{final r=await http.delete(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-relations/${x['id']}'),headers:{'Authorization':'Bearer ${widget.token}'});if(r.statusCode<300)await loadRelations();}));}))]));
 }
