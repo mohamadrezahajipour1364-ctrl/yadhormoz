@@ -656,7 +656,7 @@ class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: const Text('صفحات یادبود من')),
+      appBar: AppBar(title: const Text('صفحات یادبود من'), actions: [IconButton(tooltip: 'ثبت صفحه یادبود', icon: const Icon(Icons.add_circle_outline), onPressed: () async { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CreateMemorialPage(token: widget.token))); if (mounted) setState(() { request = load(); }); })]),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: request,
         builder: (context, snapshot) {
@@ -684,4 +684,74 @@ class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
       ),
     ),
   );
+}
+
+class CreateMemorialPage extends StatefulWidget {
+  const CreateMemorialPage({super.key, required this.token});
+  final String token;
+  @override
+  State<CreateMemorialPage> createState() => _CreateMemorialPageState();
+}
+class _CreateMemorialPageState extends State<CreateMemorialPage> {
+  final name = TextEditingController();
+  final prefix = TextEditingController();
+  final lat = TextEditingController();
+  final lng = TextEditingController();
+  final Map<String, TextEditingController> fields = {};
+  late Future<Map<String, dynamic>> schemaRequest;
+  bool saving = false;
+  @override
+  void initState() { super.initState(); schemaRequest = loadSchema(); }
+  Future<Map<String, dynamic>> loadSchema() async {
+    final r = await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorial-form'), headers: {'Authorization': 'Bearer ${widget.token}'});
+    final d = jsonDecode(utf8.decode(r.bodyBytes));
+    if (r.statusCode != 200 || d is! Map || d['ok'] != true) throw Exception(d is Map ? d['message'] : 'فرم دریافت نشد');
+    return Map<String, dynamic>.from(d);
+  }
+  Future<void> save() async {
+    if (name.text.trim().isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام متوفی الزامی است.'))); return; }
+    setState(() => saving = true);
+    try {
+      final body = {'full_name': name.text.trim(), 'title_prefix': prefix.text, 'burial_lat': lat.text.trim(), 'burial_lng': lng.text.trim(), 'custom_fields': fields.map((k,v) => MapEntry(k,v.text))};
+      final r = await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials'), headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json; charset=utf-8'}, body: jsonEncode(body));
+      final d = jsonDecode(utf8.decode(r.bodyBytes));
+      if (r.statusCode != 200 || d is! Map || d['ok'] != true) throw Exception(d is Map ? d['message'] : 'ثبت انجام نشد');
+      if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(d['message']?.toString() ?? 'ثبت شد'))); Navigator.pop(context); }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    } finally { if (mounted) setState(() => saving = false); }
+  }
+  @override
+  void dispose() { name.dispose(); prefix.dispose(); lat.dispose(); lng.dispose(); for (final c in fields.values) { c.dispose(); } super.dispose(); }
+  @override
+  Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl, child: Scaffold(
+    appBar: AppBar(title: const Text('ثبت صفحه یادبود')),
+    body: FutureBuilder<Map<String,dynamic>>(future: schemaRequest, builder: (context,s) {
+      if (s.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+      if (s.hasError || !s.hasData) return Center(child: Text(s.error?.toString() ?? 'فرم در دسترس نیست'));
+      final data=s.data!;
+      final paid=data['fee_mode']=='paid';
+      final titles=data['memorial_titles'] is List ? (data['memorial_titles'] as List).map((e)=>e.toString()).toList() : <String>[];
+      final configured=data['fields'] is List ? (data['fields'] as List).whereType<Map>().toList() : <Map>[];
+      for(final f in configured) { final k=f['key'].toString(); fields.putIfAbsent(k,()=>TextEditingController()); }
+      return ListView(padding: const EdgeInsets.all(16), children: [
+        if(paid) Card(color: const Color(0xFF382A17), child: Padding(padding: const EdgeInsets.all(14), child: Text('هزینه ثبت صفحه فعال است: ${data['fee_amount']} تومان. برای حفظ روند پرداخت و تأیید مدیر، ثبت از اپ تا تکمیل اتصال پرداخت غیرفعال است.'))),
+        const Text('اطلاعات متوفی',style: TextStyle(color: Color(0xFFF1C979),fontSize:18,fontWeight:FontWeight.bold)),
+        const SizedBox(height:10),
+        TextField(controller:name,decoration:const InputDecoration(labelText:'نام متوفی *',border:OutlineInputBorder())),
+        const SizedBox(height:10),
+        if(titles.isNotEmpty) DropdownButtonFormField<String>(value:prefix.text.isEmpty?'':prefix.text,decoration:const InputDecoration(labelText:'عنوان',border:OutlineInputBorder()),items:[const DropdownMenuItem(value:'',child:Text('بدون عنوان')),...titles.map((v)=>DropdownMenuItem(value:v,child:Text(v)))],onChanged:(v)=>prefix.text=v??''),
+        const SizedBox(height:10),
+        ...configured.map((f) { final k=f['key'].toString(); return Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:fields[k],maxLines:f['type']=='textarea'?4:1,keyboardType:f['type']=='number'?TextInputType.number:TextInputType.text,decoration:InputDecoration(labelText:'${f['label']}${f['required']==true?' *':''}',border:const OutlineInputBorder()))); }),
+        const Divider(),
+        const Text('موقعیت مزار (اختیاری)',style:TextStyle(color:Color(0xFFF1C979))),
+        const SizedBox(height:8),
+        TextField(controller:lat,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'عرض جغرافیایی',border:OutlineInputBorder())),
+        const SizedBox(height:8),
+        TextField(controller:lng,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'طول جغرافیایی',border:OutlineInputBorder())),
+        const SizedBox(height:16),
+        FilledButton.icon(onPressed:saving||paid?null:save,icon:saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.save_outlined),label:Text(paid?'ثبت از اپ فعلاً غیرفعال است':'ثبت صفحه یادبود')),
+      ]);
+    }),
+  ));
 }
