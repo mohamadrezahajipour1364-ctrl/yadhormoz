@@ -340,7 +340,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget section(String title, String key) {
-    final settingKey = key == 'advertisements' ? 'show_ad' : 'show_$key';
+    final settingKey = key == 'advertisements' ? 'show_advertisements' : 'show_$key';
     if (!enabled(settingKey)) return const SizedBox.shrink();
     final data = items(key);
     if (data.isEmpty) return const SizedBox.shrink();
