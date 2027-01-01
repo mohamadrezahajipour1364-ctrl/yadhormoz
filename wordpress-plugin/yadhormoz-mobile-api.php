@@ -911,7 +911,7 @@ final class YadHormoz_Mobile_API {
 
 	public static function create_member_announcement( WP_REST_Request $request ) {
 		$user = wp_get_current_user();
-		if ( ! $user->exists() || ! in_array( 'vcm_member', (array) $user->roles, true ) || ! post_type_exists( 'vcmca_announcement' ) ) {
+		if ( ! $user->exists() || ! post_type_exists( 'vcmca_announcement' ) ) {
 			return new WP_Error( 'announcement_member_only', 'ثبت اعلامیه فقط برای اعضای واردشده مجاز است.', array( 'status' => 403 ) );
 		}
 		$title = sanitize_text_field( (string) $request->get_param( 'title' ) );
@@ -1051,7 +1051,7 @@ final class YadHormoz_Mobile_API {
 
 	public static function create_member_ad( WP_REST_Request $request ) {
 		$user = wp_get_current_user();
-		if ( ! $user->exists() || ! in_array( 'vcm_member', (array) $user->roles, true ) || ! post_type_exists( 'vcmad_request' ) ) {
+		if ( ! $user->exists() || ! post_type_exists( 'vcmad_request' ) ) {
 			return new WP_Error( 'ads_member_only', 'ثبت تبلیغ فقط برای اعضای واردشده مجاز است.', array( 'status' => 403 ) );
 		}
 		$title = sanitize_text_field( (string) $request->get_param( 'title' ) );
