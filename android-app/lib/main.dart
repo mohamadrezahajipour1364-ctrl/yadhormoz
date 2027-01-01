@@ -551,6 +551,39 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<void> giveFatiha() async {
+    try {
+      final response = await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/memorial/${widget.id}/fatiha'));
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode != 200 || data is! Map || data['ok'] != true) throw Exception(data is Map ? data['message'] ?? 'ثبت فاتحه انجام نشد.' : 'ثبت فاتحه انجام نشد.');
+      if (mounted) { setState(() { request = load(); }); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('فاتحه شما ثبت شد؛ سپاسگزاریم.'))); }
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ','')))); }
+  }
+
+  Future<void> writeNote() async {
+    final name = TextEditingController();
+    final relation = TextEditingController();
+    final body = TextEditingController();
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('ثبت دل‌نوشته'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: name, decoration: const InputDecoration(labelText: 'نام شما')),
+        TextField(controller: relation, decoration: const InputDecoration(labelText: 'نسبت با متوفی (اختیاری)')),
+        TextField(controller: body, minLines: 4, maxLines: 7, maxLength: 3000, decoration: const InputDecoration(labelText: 'متن دل‌نوشته')),
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx,false), child: const Text('انصراف')), FilledButton(onPressed: () => Navigator.pop(ctx,true), child: const Text('ارسال'))],
+    ));
+    if (accepted != true || name.text.trim().isEmpty || body.text.trim().isEmpty) return;
+    try {
+      final response = await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/memorial/${widget.id}/notes'),
+        headers: {'Content-Type':'application/json; charset=utf-8'},
+        body: jsonEncode({'name':name.text.trim(),'relation':relation.text.trim(),'body':body.text.trim()}));
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) throw Exception(data is Map ? data['message'] ?? 'ثبت دل‌نوشته انجام نشد.' : 'ثبت دل‌نوشته انجام نشد.');
+      if (mounted) { setState(() { request = load(); }); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('دل‌نوشته شما ثبت شد.'))); }
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ','')))); }
+  }
+
   Widget photo(String? url, String label) {
     if (url == null || url.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -615,6 +648,9 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
               padding: const EdgeInsets.all(16), child: Text('تعداد فاتحه‌های ثبت‌شده: ${data['fatiha_count'] ?? 0}',
                 style: const TextStyle(color: Color(0xFFF1C979))),
             )),
+            FilledButton.icon(onPressed: giveFatiha, icon: const Icon(Icons.volunteer_activism), label: const Text('قرائت فاتحه')),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(onPressed: writeNote, icon: const Icon(Icons.edit_note), label: const Text('ثبت دل‌نوشته')),
             if (notes.isNotEmpty) ...[
               const Padding(padding: EdgeInsets.only(top: 18, bottom: 8), child: Text('دل‌نوشته‌ها', style: TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold))),
               ...notes.map((n) => Card(color: const Color(0xFF151410), child: Padding(
