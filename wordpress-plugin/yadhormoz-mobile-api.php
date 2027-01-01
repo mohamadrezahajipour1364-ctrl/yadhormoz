@@ -278,6 +278,25 @@ final class YadHormoz_Mobile_API {
 
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/member/announcements/form',
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_announcements_form' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/announcements',
+			array(
+				array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_announcements' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) ),
+				array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'create_member_announcement' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/announcements/(?P<id>\\d+)/tracking',
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'track_member_announcement' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/member/ads/form',
 			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_ads_form' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
 		);
@@ -822,6 +841,129 @@ final class YadHormoz_Mobile_API {
 			}
 		}
 		return rest_ensure_response( array( 'ok' => true, 'status' => $decision, 'message' => 'وضعیت درخواست همکاری ثبت شد.' ) );
+	}
+
+	private static function ceremony_announcement_options() {
+		return wp_parse_args( get_option( 'vcmca_v2_options', array() ), array( 'mode' => 'free', 'price' => '0', 'card_owner' => '', 'card_number' => '', 'category_id' => 0 ) );
+	}
+
+	private static function ceremony_types() {
+		return array( 'funeral' => 'تشییع و خاکسپاری', 'third' => 'مراسم سوم', 'seventh' => 'مراسم هفتم', 'fortieth' => 'مراسم چهلم', 'anniversary' => 'سالگرد', 'mourning' => 'مراسم ختم', 'other' => 'سایر مراسم' );
+	}
+
+	private static function normalize_ceremony_date( $value ) {
+		$value = trim( (string) $value );
+		$value = strtr( $value, array( '۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9','-'=>'/','.'=>'/' ) );
+		if ( ! preg_match( '/^(1[34][0-9]{2})\/([0-9]{1,2})\/([0-9]{1,2})$/', $value, $m ) ) { return false; }
+		$month = (int) $m[2]; $day = (int) $m[3];
+		if ( $month < 1 || $month > 12 || $day < 1 || $day > ( $month <= 6 ? 31 : 30 ) ) { return false; }
+		return sprintf( '%04d/%02d/%02d', (int) $m[1], $month, $day );
+	}
+
+	public static function member_announcements_form( WP_REST_Request $request ) {
+		$options = self::ceremony_announcement_options();
+		return rest_ensure_response( array(
+			'ok' => true,
+			'mode' => 'paid' === ( $options['mode'] ?? 'free' ) ? 'paid' : 'free',
+			'price' => absint( $options['price'] ?? 0 ),
+			'card_number' => sanitize_text_field( $options['card_number'] ?? '' ),
+			'card_owner' => sanitize_text_field( $options['card_owner'] ?? '' ),
+			'ceremony_types' => self::ceremony_types(),
+		) );
+	}
+
+	public static function member_announcements( WP_REST_Request $request ) {
+		$posts = get_posts( array( 'post_type' => 'vcmca_announcement', 'post_status' => 'private', 'numberposts' => 100, 'author' => get_current_user_id(), 'orderby' => 'date', 'order' => 'DESC' ) );
+		$items = array();
+		foreach ( $posts as $post ) {
+			$state = (string) get_post_meta( $post->ID, '_vcmca_state', true );
+			$published_id = absint( get_post_meta( $post->ID, '_vcmca_published_id', true ) );
+			$items[] = array(
+				'id' => (int) $post->ID, 'title' => get_the_title( $post ),
+				'state' => $state, 'tracking_code' => (string) get_post_meta( $post->ID, '_vcmca_tracking_code', true ),
+				'ceremony_type' => (string) get_post_meta( $post->ID, '_vcmca_ceremony_type', true ),
+				'ceremony_label' => (string) get_post_meta( $post->ID, '_vcmca_ceremony_label', true ),
+				'ceremony_date' => (string) get_post_meta( $post->ID, '_vcmca_ceremony_date', true ),
+				'image' => wp_get_attachment_image_url( absint( get_post_meta( $post->ID, '_vcmca_attachment_id', true ) ), 'medium' ) ?: '',
+				'published_url' => $published_id ? get_permalink( $published_id ) : '',
+			);
+		}
+		return rest_ensure_response( array( 'ok' => true, 'items' => $items ) );
+	}
+
+	private static function publish_member_ceremony_announcement( $title, $attachment_id, $author_id, $category_id, $ceremony_type, $ceremony_date ) {
+		$image_url = wp_get_attachment_url( $attachment_id );
+		if ( ! $image_url ) { return new WP_Error( 'announcement_image_missing', 'تصویر اعلامیه پیدا نشد.' ); }
+		$content = '<p style="text-align:center"><img src="' . esc_url( $image_url ) . '" alt="' . esc_attr( $title ) . '" style="display:block;margin:0 auto;max-width:100%;height:auto" /></p>';
+		$content .= '<p style="text-align:center;font-weight:700;margin:16px 0">تاریخ برگزاری مراسم: ' . esc_html( $ceremony_date ) . '</p>';
+		$post_id = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => $title, 'post_content' => $content, 'post_author' => $author_id ), true );
+		if ( is_wp_error( $post_id ) ) { return $post_id; }
+		set_post_thumbnail( $post_id, $attachment_id );
+		update_post_meta( $post_id, '_vcmca_is_ceremony_announcement', '1' );
+		update_post_meta( $post_id, '_vcmca_ceremony_date', $ceremony_date );
+		$types = self::ceremony_types();
+		update_post_meta( $post_id, '_vcmca_ceremony_type', $ceremony_type );
+		update_post_meta( $post_id, '_vcmca_ceremony_label', $types[$ceremony_type] );
+		if ( $category_id && term_exists( $category_id, 'category' ) ) { wp_set_post_categories( $post_id, array( $category_id ) ); }
+		return (int) $post_id;
+	}
+
+	public static function create_member_announcement( WP_REST_Request $request ) {
+		$user = wp_get_current_user();
+		if ( ! $user->exists() || ! in_array( 'vcm_member', (array) $user->roles, true ) || ! post_type_exists( 'vcmca_announcement' ) ) {
+			return new WP_Error( 'announcement_member_only', 'ثبت اعلامیه فقط برای اعضای واردشده مجاز است.', array( 'status' => 403 ) );
+		}
+		$title = sanitize_text_field( (string) $request->get_param( 'title' ) );
+		$type = sanitize_key( (string) $request->get_param( 'ceremony_type' ) );
+		$types = self::ceremony_types();
+		$date = self::normalize_ceremony_date( $request->get_param( 'ceremony_date' ) );
+		if ( '' === $title || ! isset( $types[$type] ) || false === $date ) {
+			return new WP_Error( 'announcement_fields_invalid', 'عنوان، نوع مراسم و تاریخ شمسی معتبر را وارد کنید.', array( 'status' => 400 ) );
+		}
+		$files = $request->get_file_params();
+		if ( empty( $files['image_file']['name'] ) ) { return new WP_Error( 'announcement_image_required', 'انتخاب تصویر اعلامیه الزامی است.', array( 'status' => 400 ) ); }
+		$file = $files['image_file'];
+		if ( ! empty( $file['error'] ) || (int) ( $file['size'] ?? 0 ) > 5 * MB_IN_BYTES ) { return new WP_Error( 'announcement_image_invalid', 'تصویر اعلامیه نامعتبر است یا حجم آن بیشتر از ۵ مگابایت است.', array( 'status' => 413 ) ); }
+		$filetype = wp_check_filetype_and_ext( $file['tmp_name'], $file['name'], array( 'jpg|jpeg|jpe' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp' ) );
+		if ( empty( $filetype['type'] ) || ! in_array( $filetype['type'], array( 'image/jpeg', 'image/png', 'image/webp' ), true ) ) { return new WP_Error( 'announcement_image_format', 'فقط فرمت‌های JPG، PNG و WebP مجاز هستند.', array( 'status' => 400 ) ); }
+		$_FILES['image_file'] = $file;
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		$attachment_id = media_handle_upload( 'image_file', 0 );
+		unset( $_FILES['image_file'] );
+		if ( is_wp_error( $attachment_id ) ) { return new WP_Error( 'announcement_upload_failed', $attachment_id->get_error_message(), array( 'status' => 400 ) ); }
+		$options = self::ceremony_announcement_options();
+		$request_id = wp_insert_post( array( 'post_type' => 'vcmca_announcement', 'post_status' => 'private', 'post_title' => $title, 'post_author' => $user->ID ), true );
+		if ( is_wp_error( $request_id ) || ! $request_id ) { wp_delete_attachment( $attachment_id, true ); return new WP_Error( 'announcement_save_failed', 'ثبت درخواست اعلامیه انجام نشد.', array( 'status' => 500 ) ); }
+		update_post_meta( $request_id, '_vcmca_attachment_id', (int) $attachment_id );
+		update_post_meta( $request_id, '_vcmca_ceremony_type', $type );
+		update_post_meta( $request_id, '_vcmca_ceremony_label', $types[$type] );
+		update_post_meta( $request_id, '_vcmca_ceremony_date', $date );
+		if ( 'paid' === ( $options['mode'] ?? 'free' ) ) {
+			update_post_meta( $request_id, '_vcmca_state', 'awaiting_payment' );
+			return new WP_REST_Response( array( 'ok' => true, 'id' => (int) $request_id, 'state' => 'awaiting_payment', 'message' => 'اعلامیه ثبت شد؛ شماره پیگیری واریز را ارسال کنید.', 'price' => absint( $options['price'] ?? 0 ), 'card_number' => sanitize_text_field( $options['card_number'] ?? '' ), 'card_owner' => sanitize_text_field( $options['card_owner'] ?? '' ) ), 201 );
+		}
+		$published_id = self::publish_member_ceremony_announcement( $title, (int) $attachment_id, (int) $user->ID, absint( $options['category_id'] ?? 0 ), $type, $date );
+		if ( is_wp_error( $published_id ) ) { wp_delete_attachment( $attachment_id, true ); wp_delete_post( $request_id, true ); return $published_id; }
+		update_post_meta( $request_id, '_vcmca_state', 'published' );
+		update_post_meta( $request_id, '_vcmca_published_id', $published_id );
+		return new WP_REST_Response( array( 'ok' => true, 'id' => (int) $request_id, 'state' => 'published', 'message' => 'اعلامیه منتشر شد.' ), 201 );
+	}
+
+	public static function track_member_announcement( WP_REST_Request $request ) {
+		$id = absint( $request['id'] );
+		$post = get_post( $id );
+		$code = sanitize_text_field( (string) $request->get_param( 'tracking_code' ) );
+		if ( ! $post || 'vcmca_announcement' !== $post->post_type || (int) $post->post_author !== get_current_user_id() ) {
+			return new WP_Error( 'announcement_tracking_forbidden', 'این درخواست متعلق به حساب شما نیست.', array( 'status' => 403 ) );
+		}
+		if ( '' === $code || 'awaiting_payment' !== get_post_meta( $id, '_vcmca_state', true ) ) {
+			return new WP_Error( 'announcement_tracking_invalid', 'در حال حاضر امکان ثبت شماره پیگیری وجود ندارد.', array( 'status' => 400 ) );
+		}
+		update_post_meta( $id, '_vcmca_tracking_code', $code );
+		update_post_meta( $id, '_vcmca_state', 'pending_review' );
+		return rest_ensure_response( array( 'ok' => true, 'message' => 'شماره پیگیری برای بررسی مدیر ارسال شد.' ) );
 	}
 
 	private static function member_ad_options() {
