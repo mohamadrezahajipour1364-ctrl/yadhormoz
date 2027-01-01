@@ -36,6 +36,21 @@ final class YadHormoz_Mobile_API {
 
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/archive',
+			array(
+				'methods' => WP_REST_Server::READABLE,
+				'callback' => array( __CLASS__, 'public_archive' ),
+				'permission_callback' => '__return_true',
+				'args' => array(
+					'section' => array( 'required' => true, 'sanitize_callback' => 'sanitize_key' ),
+					'page' => array( 'default' => 1, 'sanitize_callback' => 'absint' ),
+					'per_page' => array( 'default' => 20, 'sanitize_callback' => 'absint' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/content/(?P<id>\\d+)',
 			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'content_detail' ), 'permission_callback' => '__return_true', 'args' => array( 'id' => array( 'sanitize_callback' => 'absint' ) ) )
 		);
@@ -1797,6 +1812,40 @@ final class YadHormoz_Mobile_API {
 			if ( $uploaded ) { $uploaded_images[] = $uploaded; }
 		}
 		return new WP_REST_Response( array( 'ok' => true, 'id' => (int) $id, 'status' => 'pending', 'message' => 'معرفی شما دریافت شد و پس از بررسی مدیریت نتیجه آن مشخص می‌شود.' ), 201 );
+	}
+
+	/** Paginated native archives for the homepage content sections. */
+	public static function public_archive( WP_REST_Request $request ) {
+		$section = sanitize_key( (string) $request->get_param( 'section' ) );
+		$page = max( 1, absint( $request->get_param( 'page' ) ) );
+		$per_page = max( 1, min( 50, absint( $request->get_param( 'per_page' ) ) ) );
+		$args = array( 'post_status' => 'publish', 'posts_per_page' => $per_page, 'paged' => $page, 'orderby' => 'date', 'order' => 'DESC', 'ignore_sticky_posts' => true );
+		switch ( $section ) {
+			case 'memorials': $args['post_type'] = 'vcm_memorial'; break;
+			case 'people': $args['post_type'] = 'vcmmp_person'; break;
+			case 'announcements': $args['post_type'] = 'post'; $args['category_name'] = 'announcement'; break;
+			case 'advertisements':
+				$args['post_type'] = 'post';
+				$ad_category = get_category_by_slug( 'advertisements' );
+				if ( ! $ad_category ) { $ad_category = get_category_by_slug( 'tablighat' ); }
+				if ( $ad_category ) { $args['cat'] = (int) $ad_category->term_id; } else { return rest_ensure_response( array( 'ok' => true, 'items' => array(), 'page' => $page, 'total_pages' => 0, 'total' => 0 ) ); }
+				break;
+			case 'articles':
+				$args['post_type'] = 'post';
+				$exclude = array();
+				$announcement = get_category_by_slug( 'announcement' );
+				$ad_category = get_category_by_slug( 'advertisements' );
+				if ( ! $ad_category ) { $ad_category = get_category_by_slug( 'tablighat' ); }
+				if ( $announcement ) { $exclude[] = (int) $announcement->term_id; }
+				if ( $ad_category ) { $exclude[] = (int) $ad_category->term_id; }
+				$args['category__not_in'] = $exclude;
+				break;
+			default: return new WP_Error( 'archive_section_invalid', 'بخش درخواستی معتبر نیست.', array( 'status' => 400 ) );
+		}
+		$query = new WP_Query( $args );
+		$items = array();
+		foreach ( $query->posts as $post ) { $items[] = self::serialize_post( $post ); }
+		return rest_ensure_response( array( 'ok' => true, 'items' => $items, 'page' => $page, 'total_pages' => (int) $query->max_num_pages, 'total' => (int) $query->found_posts ) );
 	}
 
 	/** Return published posts and pages for native article, announcement and advertisement detail screens. */
