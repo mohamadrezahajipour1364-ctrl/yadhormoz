@@ -339,6 +339,15 @@ final class YadHormoz_Mobile_API {
 			return new WP_Error( 'memorial_not_found', 'صفحه یادبود پیدا نشد.', array( 'status' => 404 ) );
 		}
 		$custom = array();
+		$field_labels = array();
+		$memorial_settings = get_option( 'vcmmp_settings', array() );
+		if ( is_array( $memorial_settings['fields'] ?? null ) ) {
+			foreach ( $memorial_settings['fields'] as $field ) {
+				if ( is_array( $field ) && ! empty( $field['key'] ) && ! empty( $field['label'] ) ) {
+					$field_labels[sanitize_key( $field['key'] )] = sanitize_text_field( $field['label'] );
+				}
+			}
+		}
 		$all_meta = get_post_meta( $id );
 		foreach ( $all_meta as $key => $values ) {
 			if ( 0 === strpos( $key, '_vcmmp_custom_' ) ) {
@@ -366,6 +375,7 @@ final class YadHormoz_Mobile_API {
 			'ok' => true, 'id' => $id, 'title' => get_the_title( $post ),
 			'url' => get_permalink( $post ), 'portrait' => $portrait ? $portrait : '',
 			'gravestone' => $stone ? $stone : '', 'fields' => $custom,
+			'field_labels' => $field_labels,
 			'bio' => sanitize_textarea_field( (string) get_post_meta( $id, '_vcmmp_bio', true ) ),
 			'burial_lat' => (string) get_post_meta( $id, '_vcmmp_burial_lat', true ),
 			'burial_lng' => (string) get_post_meta( $id, '_vcmmp_burial_lng', true ),
