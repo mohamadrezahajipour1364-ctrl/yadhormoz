@@ -61,6 +61,17 @@ final class YadHormoz_Mobile_API {
 
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/people/form',
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'people_form' ), 'permission_callback' => '__return_true' )
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/people',
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'submit_person' ), 'permission_callback' => '__return_true' )
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/search',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
@@ -1127,6 +1138,95 @@ final class YadHormoz_Mobile_API {
 		update_post_meta( $id, '_vcmmp_payment_request_id', $request_id );
 		update_post_meta( $id, '_vcmmp_payment_status', 'review' );
 		return rest_ensure_response( array( 'ok' => true, 'status' => 'review', 'message' => 'اطلاعات پرداخت برای بررسی مدیر ارسال شد.' ) );
+	}
+
+	/** Public form schema for suggesting a notable person, matching the website's submission form. */
+	public static function people_form( WP_REST_Request $request ) {
+		$settings = get_option( 'vcmmp_settings', array() );
+		$fields = array();
+		foreach ( (array) ( $settings['fields'] ?? array() ) as $field ) {
+			if ( ! is_array( $field ) ) { continue; }
+			$key = sanitize_key( $field['key'] ?? '' );
+			$label = sanitize_text_field( $field['label'] ?? '' );
+			$type = in_array( $field['type'] ?? 'text', array( 'text', 'date', 'textarea', 'number' ), true ) ? $field['type'] : 'text';
+			if ( '' !== $key && '' !== $label && ! in_array( $key, array( 'full_name', 'portrait', 'owner' ), true ) ) {
+				$fields[] = array( 'key' => $key, 'label' => $label, 'type' => $type, 'required' => ! empty( $field['required'] ) );
+			}
+		}
+		$categories = array();
+		$terms = get_terms( array( 'taxonomy' => 'vcmmp_person_cat', 'hide_empty' => false ) );
+		if ( ! is_wp_error( $terms ) ) {
+			foreach ( $terms as $term ) { $categories[] = array( 'id' => (int) $term->term_id, 'name' => $term->name ); }
+		}
+		return rest_ensure_response( array(
+			'ok' => true,
+			'categories' => $categories,
+			'memorial_titles' => array_values( array_map( 'sanitize_text_field', (array) ( $settings['memorial_titles'] ?? array() ) ) ),
+			'fields' => $fields,
+		) );
+	}
+
+	/** Create a pending notable-person suggestion using the same CPT, taxonomy and metadata as the website form. */
+	public static function submit_person( WP_REST_Request $request ) {
+		if ( ! post_type_exists( 'vcmmp_person' ) || ! taxonomy_exists( 'vcmmp_person_cat' ) ) {
+			return new WP_Error( 'people_plugin_unavailable', 'افزونه معرفی چهره‌ها فعال نیست.', array( 'status' => 503 ) );
+		}
+		$name = sanitize_text_field( (string) $request->get_param( 'person_name' ) );
+		$category_id = absint( $request->get_param( 'person_category' ) );
+		$category = $category_id ? get_term( $category_id, 'vcmmp_person_cat' ) : null;
+		$permission = rest_sanitize_boolean( $request->get_param( 'person_permission' ) );
+		$honeypot = sanitize_text_field( (string) $request->get_param( 'website' ) );
+		if ( '' !== $honeypot || ! $permission ) { return new WP_Error( 'invalid_person_submission', 'تأیید صحت اطلاعات الزامی است.', array( 'status' => 400 ) ); }
+		if ( '' === $name || ! $category || is_wp_error( $category ) ) {
+			return new WP_Error( 'person_fields_required', 'نام و دسته‌بندی چهره را انتخاب کنید.', array( 'status' => 400 ) );
+		}
+		$settings = get_option( 'vcmmp_settings', array() );
+		$titles = (array) ( $settings['memorial_titles'] ?? array() );
+		$prefix = sanitize_text_field( (string) $request->get_param( 'title_prefix' ) );
+		if ( '' !== $prefix && ! in_array( $prefix, $titles, true ) ) { $prefix = ''; }
+		$input = $request->get_param( 'custom_fields' );
+		$input = is_array( $input ) ? $input : array();
+		$values = array();
+		foreach ( (array) ( $settings['fields'] ?? array() ) as $field ) {
+			if ( ! is_array( $field ) ) { continue; }
+			$key = sanitize_key( $field['key'] ?? '' );
+			if ( '' === $key ) { continue; }
+			$raw = (string) ( $input[$key] ?? '' );
+			$type = $field['type'] ?? 'text';
+			if ( 'number' === $type ) {
+				$raw = strtr( $raw, array( '۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9' ) );
+				$value = is_numeric( $raw ) ? $raw : '';
+			} else { $value = sanitize_textarea_field( $raw ); }
+			if ( ! empty( $field['required'] ) && '' === trim( $value ) ) {
+				return new WP_Error( 'person_field_required', 'تکمیل فیلد «' . sanitize_text_field( $field['label'] ?? $key ) . '» الزامی است.', array( 'status' => 400 ) );
+			}
+			$values[$key] = $value;
+		}
+		$submitter_name = is_user_logged_in() ? wp_get_current_user()->display_name : sanitize_text_field( (string) $request->get_param( 'submitter_name' ) );
+		if ( '' === $submitter_name ) { return new WP_Error( 'submitter_required', 'نام معرفی‌کننده الزامی است.', array( 'status' => 400 ) ); }
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : 'unknown';
+		$rate_key = 'yhm_person_' . md5( $ip );
+		$attempts = (int) get_transient( $rate_key );
+		if ( $attempts >= 5 ) { return new WP_Error( 'person_rate_limited', 'تعداد معرفی‌ها زیاد است؛ بعداً دوباره تلاش کنید.', array( 'status' => 429 ) ); }
+		set_transient( $rate_key, $attempts + 1, HOUR_IN_SECONDS );
+		$bio = sanitize_textarea_field( (string) ( $values['bio'] ?? '' ) );
+		$id = wp_insert_post( array(
+			'post_type' => 'vcmmp_person',
+			'post_status' => 'pending',
+			'post_title' => $name,
+			'post_content' => $bio,
+			'post_author' => get_current_user_id(),
+		), true );
+		if ( is_wp_error( $id ) || ! $id ) { return new WP_Error( 'person_save_failed', 'ثبت معرفی انجام نشد. دوباره تلاش کنید.', array( 'status' => 500 ) ); }
+		wp_set_object_terms( $id, array( $category_id ), 'vcmmp_person_cat', false );
+		update_post_meta( $id, '_vcmmp_title_prefix', $prefix );
+		foreach ( $values as $key => $value ) { update_post_meta( $id, '_vcmmp_custom_' . $key, $value ); }
+		update_post_meta( $id, '_vcmmp_person_birth', sanitize_text_field( $values['birth'] ?? '' ) );
+		update_post_meta( $id, '_vcmmp_person_death', sanitize_text_field( $values['death'] ?? '' ) );
+		update_post_meta( $id, '_vcmmp_person_source', sanitize_text_field( (string) $request->get_param( 'person_source' ) ) );
+		update_post_meta( $id, '_vcmmp_person_submitter_name', $submitter_name );
+		update_post_meta( $id, '_vcmmp_person_submitter_contact', sanitize_text_field( (string) $request->get_param( 'submitter_contact' ) ) );
+		return new WP_REST_Response( array( 'ok' => true, 'id' => (int) $id, 'status' => 'pending', 'message' => 'معرفی شما دریافت شد و پس از بررسی مدیریت نتیجه آن مشخص می‌شود.' ), 201 );
 	}
 
 	/** Return only published memorial information for the native detail screen. */
