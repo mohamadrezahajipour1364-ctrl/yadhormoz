@@ -1196,7 +1196,7 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
             FilledButton.icon(onPressed: giveFatiha, icon: const Icon(Icons.volunteer_activism), label: const Text('قرائت فاتحه')),
             const SizedBox(height: 8),
             OutlinedButton.icon(onPressed: writeNote, icon: const Icon(Icons.edit_note), label: const Text('ثبت دل‌نوشته')),
-            if (widget.token != null && data['post_type'] == 'vcm_memorial')
+            if (widget.token != null && data['can_request_collaboration'] == true)
               OutlinedButton.icon(onPressed: requestCollaboration, icon: const Icon(Icons.group_add_outlined), label: const Text('درخواست همکاری در این صفحه')),
             if (notes.isNotEmpty) ...[
               const Padding(padding: EdgeInsets.only(top: 18, bottom: 8), child: Text('دل‌نوشته‌ها', style: TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold))),
