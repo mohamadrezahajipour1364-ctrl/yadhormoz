@@ -1,4 +1,4 @@
-name: Build Yad Hormoz Android APK
+name: ساخت برنامه اندروید یاد هرمز
 
 concurrency:
   group: yadhormoz-android-${{ github.ref }}
@@ -17,24 +17,25 @@ permissions:
 
 jobs:
   build:
+    name: ساخت APK و بسته افزونه
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
       run:
         working-directory: android-app
     steps:
-      - name: Checkout
+      - name: دریافت کدهای پروژه
         uses: actions/checkout@v4
 
-      - name: Set up PHP for WordPress API syntax check
+      - name: آماده‌سازی PHP برای بررسی افزونه وردپرس
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
 
-      - name: Validate WordPress API PHP syntax
+      - name: بررسی صحت کد افزونه وردپرس
         run: php -l ../wordpress-plugin/yadhormoz-mobile-api.php
 
-      - name: Package WordPress API plugin for staging
+      - name: ساخت بسته نصب افزونه API برای آزمایش
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -45,19 +46,19 @@ jobs:
               archive.write(source, "yadhormoz-mobile-api/yadhormoz-mobile-api.php")
           PY
 
-      - name: Set up Java
+      - name: آماده‌سازی جاوا
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Flutter
+      - name: آماده‌سازی فلاتر
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      - name: Generate Android project files
+      - name: ایجاد فایل‌های پروژه اندروید
         run: |
           if [ ! -f android/app/src/main/AndroidManifest.xml ]; then
             flutter create . --platforms=android --org ir.yadhormoz --project-name yadhormoz_mobile
@@ -65,13 +66,13 @@ jobs:
             echo "Android project already exists; preserving pubspec.yaml and native configuration."
           fi
 
-      - name: Set up Android SDK
+      - name: آماده‌سازی ابزارهای اندروید
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
           accept-android-sdk-licenses: true
 
-      - name: Set Android compile SDK to API 36
+      - name: تنظیم نسخه کامپایل اندروید روی ۳۶
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -90,7 +91,7 @@ jobs:
           PY
           yes | sdkmanager "platforms;android-36"
 
-      - name: Restore project dependencies after Flutter project generation
+      - name: بازیابی وابستگی‌های پروژه
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -101,13 +102,13 @@ jobs:
           if "  audioplayers:" not in source:
               source = source.replace("  image_picker: ^1.1.2", "  image_picker: ^1.1.2\n  audioplayers: ^6.1.0")
           if "  file_picker:" not in source:
-              source = source.replace("  audioplayers: ^6.1.0", "  audioplayers: ^6.1.0\n  file_picker: ^8.1.7")
+              source = source.replace("  audioplayers: ^6.1.0", "  audioplayers: ^6.1.0\n  file_picker: ^11.0.3")
           if "  flutter_map:" not in source:
               source = source.replace("  file_picker: ^8.1.7", "  file_picker: ^8.1.7\n  flutter_map: ^8.1.1\n  latlong2: ^0.9.1")
           path.write_text(source, encoding="utf-8")
           PY
 
-      - name: Set Android launcher label
+      - name: تنظیم نام برنامه روی گوشی
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -120,19 +121,19 @@ jobs:
           manifest.write_text(source, encoding="utf-8")
           PY
 
-      - name: Install dependencies
+      - name: نصب کتابخانه‌های موردنیاز
         run: flutter pub get
 
-      - name: Analyze Flutter source
+      - name: بررسی کدهای برنامه
         run: flutter analyze --no-fatal-infos lib test
 
-      - name: Run Flutter tests
+      - name: اجرای آزمایش‌های برنامه
         run: flutter test
 
-      - name: Build debug APK
+      - name: ساخت فایل نصب آزمایشی APK
         run: flutter build apk --debug --split-per-abi
 
-      - name: Upload APK
+      - name: بارگذاری فایل نصب و بسته افزونه
         uses: actions/upload-artifact@v4
         with:
           name: yadhormoz-build-bundle
