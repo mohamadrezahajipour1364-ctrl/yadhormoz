@@ -1007,7 +1007,7 @@ class _PersonSuggestionPageState extends State<PersonSuggestionPage> {
       final headers = <String, String>{'Content-Type': 'application/json; charset=utf-8'};
       if (widget.token != null && widget.token!.isNotEmpty) headers['Authorization'] = 'Bearer ${widget.token}';
       final request = http.MultipartRequest('POST', Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/people'));
-      request.headers.addAll(headers);
+      if (widget.token != null && widget.token!.isNotEmpty) request.headers['Authorization'] = 'Bearer ${widget.token}';
       request.fields.addAll({
         'person_name': name.text.trim(),
         'person_category': category.toString(),
