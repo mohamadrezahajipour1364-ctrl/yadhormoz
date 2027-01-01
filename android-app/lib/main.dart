@@ -2615,7 +2615,7 @@ class _FamilyRelationsPageState extends State<FamilyRelationsPage>{
                     contentPadding: EdgeInsets.zero,
                     value: int.tryParse(item['id'].toString()) ?? -1,
                     groupValue: int.tryParse(chosen?['id']?.toString() ?? ''),
-                    onChanged: (_) => refresh(() => chosen = item),
+                    onChanged: (_) => refresh(() { chosen = item; reciprocalOptions = []; reciprocal = null; }),
                     title: Text(item['title']?.toString() ?? ''),
                   )),
                 ] else if (!searching && term.text.trim().length >= 2)
