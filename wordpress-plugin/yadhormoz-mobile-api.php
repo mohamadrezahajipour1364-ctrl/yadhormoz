@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Yad Hormoz Mobile API
  * Description: REST API bridge for the native Yad Hormoz app, using the existing WordPress data and theme settings.
- * Version: 0.5.0
+ * Version: 0.6.0
  * Author: Yad Hormoz
  * Requires PHP: 7.4
  * Text Domain: yadhormoz-mobile-api
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class YadHormoz_Mobile_API {
-	const VERSION = '0.5.0';
+	const VERSION = '0.6.0';
 	const REST_NAMESPACE = 'yadhormoz-mobile/v1';
 
 	public static function init() {
@@ -250,41 +250,39 @@ final class YadHormoz_Mobile_API {
 	/** Create a member using the same required fields and role as the VCM portal. */
 	public static function register_member( WP_REST_Request $request ) {
 		$name = sanitize_text_field( (string) $request->get_param( 'display_name' ) );
-		$email = sanitize_email( (string) $request->get_param( 'email' ) );
+		$phone = (string) $request->get_param( 'phone' );
+		$phone = strtr( $phone, array( '۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9' ) );
+		$phone = preg_replace( '/[^0-9]/', '', $phone );
 		$username = sanitize_user( (string) $request->get_param( 'username' ), true );
 		$password = (string) $request->get_param( 'password' );
-
-		if ( ! $name || ! $email || ! $username || strlen( $password ) < 8 ) {
-			return new WP_Error( 'invalid_registration', 'نام، ایمیل، نام کاربری و رمز عبور حداقل ۸ نویسه‌ای لازم است.', array( 'status' => 400 ) );
+		if ( ! $name || ! $phone || ! $username || strlen( $password ) < 8 ) {
+			return new WP_Error( 'invalid_registration', 'نام، شماره موبایل، نام کاربری و رمز عبور حداقل ۸ نویسه‌ای لازم است.', array( 'status' => 400 ) );
 		}
-		if ( ! is_email( $email ) ) {
-			return new WP_Error( 'invalid_email', 'نشانی ایمیل معتبر نیست.', array( 'status' => 400 ) );
+		if ( ! preg_match( '/^09[0-9]{9}$/', $phone ) ) {
+			return new WP_Error( 'invalid_phone', 'شماره موبایل باید ۱۱ رقم و با ۰۹ شروع شود.', array( 'status' => 400 ) );
 		}
-		if ( username_exists( $username ) || email_exists( $email ) ) {
-			return new WP_Error( 'account_exists', 'نام کاربری یا ایمیل قبلاً ثبت شده است.', array( 'status' => 409 ) );
+		if ( username_exists( $username ) ) {
+			return new WP_Error( 'account_exists', 'این نام کاربری قبلاً ثبت شده است.', array( 'status' => 409 ) );
 		}
-
-		$role = get_role( 'vcm_member' );
-		if ( ! $role ) {
-			return new WP_Error( 'member_role_missing', 'نقش عضو در افزونه مدیریت آرامستان فعال نیست. ثبت‌نام موقتاً انجام نمی‌شود.', array( 'status' => 503 ) );
+		$existing_phone = get_users( array( 'meta_key' => 'vcm_phone', 'meta_value' => $phone, 'number' => 1, 'fields' => 'ids' ) );
+		if ( ! empty( $existing_phone ) ) {
+			return new WP_Error( 'phone_exists', 'این شماره موبایل قبلاً در سامانه ثبت شده است.', array( 'status' => 409 ) );
 		}
+		if ( ! get_role( 'vcm_member' ) ) {
+			return new WP_Error( 'member_role_missing', 'نقش عضو در افزونه مدیریت آرامستان فعال نیست.', array( 'status' => 503 ) );
+		}
+		$name_parts = preg_split( '/\\s+/u', trim( $name ), 2 );
 		$user_id = wp_insert_user( array(
-			'user_login' => $username,
-			'user_pass' => $password,
-			'user_email' => $email,
-			'display_name' => $name,
-			'role' => 'vcm_member',
+			'user_login' => $username, 'user_pass' => $password, 'user_email' => '',
+			'display_name' => $name, 'first_name' => $name_parts[0] ?? '',
+			'last_name' => $name_parts[1] ?? '', 'nickname' => $name, 'role' => 'vcm_member',
 		) );
 		if ( is_wp_error( $user_id ) ) {
 			return new WP_Error( 'registration_failed', 'ثبت‌نام انجام نشد. دوباره تلاش کنید.', array( 'status' => 500 ) );
 		}
+		update_user_meta( $user_id, 'vcm_phone', $phone );
 		$user = get_user_by( 'id', $user_id );
-		$token = self::issue_mobile_token( $user_id );
-		return new WP_REST_Response( array(
-			'ok' => true,
-			'token' => $token,
-			'user' => self::member_payload( $user ),
-		), 201 );
+		return new WP_REST_Response( array( 'ok' => true, 'token' => self::issue_mobile_token( $user_id ), 'user' => self::member_payload( $user ) ), 201 );
 	}
 
 	/** Authenticate against WordPress credentials; rate-limit repeated failures. */
@@ -302,7 +300,13 @@ final class YadHormoz_Mobile_API {
 			return new WP_Error( 'too_many_attempts', 'تعداد تلاش‌ها زیاد است. چند دقیقه دیگر دوباره امتحان کنید.', array( 'status' => 429 ) );
 		}
 
+		$normalized_phone = strtr( $login, array( '۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9' ) );
+		$normalized_phone = preg_replace( '/[^0-9]/', '', $normalized_phone );
 		$user = is_email( $login ) ? get_user_by( 'email', $login ) : get_user_by( 'login', $login );
+		if ( preg_match( '/^09[0-9]{9}$/', $normalized_phone ) ) {
+			$phone_users = get_users( array( 'meta_key' => 'vcm_phone', 'meta_value' => $normalized_phone, 'number' => 1, 'fields' => 'all' ) );
+			if ( ! empty( $phone_users ) ) { $user = $phone_users[0]; }
+		}
 		$creds = array(
 			'user_login' => $user ? $user->user_login : $login,
 			'user_password' => $password,
