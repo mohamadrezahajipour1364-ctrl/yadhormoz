@@ -53,11 +53,11 @@ jobs:
         run: flutter test
 
       - name: Build debug APK
-        run: flutter build apk --debug
+        run: flutter build apk --debug --split-per-abi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: yadhormoz-debug-apk
-          path: android-app/build/app/outputs/flutter-apk/app-debug.apk
+          name: yadhormoz-debug-apks-split
+          path: android-app/build/app/outputs/flutter-apk/app-*-debug.apk
           if-no-files-found: error
