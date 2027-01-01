@@ -933,8 +933,8 @@ class _MemberProfilePageState extends State<MemberProfilePage> {
   }
 
   Future<void> save() async {
-    if (name.text.trim().isEmpty || email.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام و ایمیل الزامی است.')));
+    if (name.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام نمایشی الزامی است.')));
       return;
     }
     setState(() => saving = true);
@@ -972,7 +972,7 @@ class _MemberProfilePageState extends State<MemberProfilePage> {
       body: ListView(padding: const EdgeInsets.all(16), children: [
         TextField(controller: name, decoration: const InputDecoration(labelText: 'نام و نام خانوادگی', border: OutlineInputBorder())),
         const SizedBox(height: 12),
-        TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'ایمیل', border: OutlineInputBorder())),
+        TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'ایمیل (اختیاری)', border: OutlineInputBorder())),
         const SizedBox(height: 12),
         TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره موبایل', border: OutlineInputBorder())),
         const SizedBox(height: 18),
