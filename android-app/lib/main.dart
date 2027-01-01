@@ -2387,6 +2387,8 @@ class _FamilyRelationsPageState extends State<FamilyRelationsPage>{
     final relation = TextEditingController();
     List<Map<String, dynamic>> results = [];
     Map<String, dynamic>? chosen;
+    List<String> reciprocalOptions = [];
+    String? reciprocal;
     bool searching = false;
     await showDialog<void>(
       context: context,
@@ -2437,7 +2439,33 @@ class _FamilyRelationsPageState extends State<FamilyRelationsPage>{
                 ] else if (!searching && term.text.trim().length >= 2)
                   const Text('نتیجه‌ای برای این جست‌وجو پیدا نشد.'),
                 const SizedBox(height: 8),
-                TextField(controller: relation, decoration: const InputDecoration(labelText: 'نسبت با متوفی')),
+                TextField(controller: relation, decoration: const InputDecoration(labelText: 'نسبت متوفی انتخاب‌شده با صفحه شما')),
+                const SizedBox(height: 6),
+                Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+                  onPressed: chosen == null || relation.text.trim().isEmpty ? null : () async {
+                    try {
+                      final uri = Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-preview')
+                        .replace(queryParameters: {'memorial_id': selected.toString(), 'related_id': chosen!['id'].toString(), 'relationship': relation.text.trim()});
+                      final response = await http.get(uri, headers: {'Authorization': 'Bearer ${widget.token}'});
+                      final data = jsonDecode(utf8.decode(response.bodyBytes));
+                      if (response.statusCode != 200 || data is! Map || data['ok'] != true) throw Exception(data is Map ? data['message'] ?? 'پیش‌نمایش نسبت انجام نشد.' : 'پیش‌نمایش نسبت انجام نشد.');
+                      refresh(() {
+                        reciprocalOptions = (data['options'] as List? ?? []).map((e) => e.toString()).toList();
+                        reciprocal = reciprocalOptions.isNotEmpty ? reciprocalOptions.first : null;
+                      });
+                    } catch (e) {
+                      if (ctx.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+                    }
+                  },
+                  icon: const Icon(Icons.swap_horiz),
+                  label: const Text('بررسی نسبت معکوس'),
+                )),
+                if (reciprocalOptions.isNotEmpty) DropdownButtonFormField<String>(
+                  value: reciprocal,
+                  decoration: const InputDecoration(labelText: 'نسبت معکوس (اختیاری)'),
+                  items: reciprocalOptions.map((option) => DropdownMenuItem(value: option, child: Text(option))).toList(),
+                  onChanged: (value) => refresh(() => reciprocal = value),
+                ),
               ]),
             ),
           ),
@@ -2449,7 +2477,7 @@ class _FamilyRelationsPageState extends State<FamilyRelationsPage>{
                   final response = await http.post(
                     Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-relations'),
                     headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json'},
-                    body: jsonEncode({'memorial_id': selected, 'related_memorial_id': chosen!['id'], 'relationship': relation.text.trim()}),
+                    body: jsonEncode({'memorial_id': selected, 'related_memorial_id': chosen!['id'], 'relationship': relation.text.trim(), 'reciprocal_relationship': reciprocal ?? ''}),
                   );
                   final data = jsonDecode(utf8.decode(response.bodyBytes));
                   if (response.statusCode >= 300 || data is! Map || data['ok'] != true) {
@@ -2468,5 +2496,5 @@ class _FamilyRelationsPageState extends State<FamilyRelationsPage>{
       ),
     );
   }
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('نسبت‌های خانوادگی')),floatingActionButton:FloatingActionButton.extended(onPressed:add,icon:const Icon(Icons.add),label:const Text('ثبت نسبت')),body:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?Center(child:Text(error)):Column(children:[Padding(padding:const EdgeInsets.all(12),child:DropdownButton<int>(isExpanded:true,value:selected,items:memorials.map((m)=>DropdownMenuItem(value:int.tryParse(m['id'].toString()),child:Text(m['title']?.toString()??''))).toList(),onChanged:(v)async{setState(()=>selected=v);await loadRelations();})),Expanded(child:relations.isEmpty?const Center(child:Text('نسبتی ثبت نشده است.')):ListView.builder(itemCount:relations.length,itemBuilder:(ctx,i){final x=relations[i];return ListTile(title:Text(x['title']?.toString()??''),subtitle:Text(x['relationship']?.toString()??''),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{final r=await http.delete(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-relations/${x['id']}'),headers:{'Authorization':'Bearer ${widget.token}'});if(r.statusCode<300)await loadRelations();}));}))]));
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('نسبت‌های خانوادگی')),floatingActionButton:FloatingActionButton.extended(onPressed:add,icon:const Icon(Icons.add),label:const Text('ثبت نسبت')),body:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?Center(child:Text(error)):Column(children:[Padding(padding:const EdgeInsets.all(12),child:DropdownButton<int>(isExpanded:true,value:selected,items:memorials.map((m)=>DropdownMenuItem(value:int.tryParse(m['id'].toString()),child:Text(m['title']?.toString()??''))).toList(),onChanged:(v)async{setState(()=>selected=v);await loadRelations();})),Expanded(child:relations.isEmpty?const Center(child:Text('نسبتی ثبت نشده است.')):ListView.builder(itemCount:relations.length,itemBuilder:(ctx,i){final x=relations[i];return ListTile(title:Text(x['title']?.toString()??''),subtitle:Text('${x['relationship']?.toString()??''}${x['is_auto']==true?' • نسبت معکوس خودکار':''}'),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{final r=await http.delete(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-relations/${x['id']}'),headers:{'Authorization':'Bearer ${widget.token}'});if(r.statusCode<300)await loadRelations();}));}))]));
 }
