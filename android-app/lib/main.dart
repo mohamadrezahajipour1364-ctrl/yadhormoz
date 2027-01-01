@@ -751,7 +751,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
         const SizedBox(height:8),
         TextField(controller:lng,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'طول جغرافیایی',border:OutlineInputBorder())),
         const SizedBox(height:16),
-        FilledButton.icon(onPressed:saving?null:save,icon:saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.save_outlined),label:Text(paid?'ثبت از اپ فعلاً غیرفعال است':'ثبت صفحه یادبود')),
+        FilledButton.icon(onPressed:saving?null:save,icon:saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.save_outlined),label:Text(paid?'ثبت صفحه و ادامه پرداخت':'ثبت صفحه یادبود')),
       ]);
     }),
   ));
