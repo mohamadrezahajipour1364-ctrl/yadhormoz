@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 void main() => runApp(const YadHormozApp());
 
@@ -1569,6 +1571,85 @@ class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
   );
 }
 
+class MapPickerPage extends StatefulWidget {
+  const MapPickerPage({super.key, this.initialLatitude, this.initialLongitude});
+  final double? initialLatitude;
+  final double? initialLongitude;
+  @override
+  State<MapPickerPage> createState() => _MapPickerPageState();
+}
+
+class _MapPickerPageState extends State<MapPickerPage> {
+  late LatLng selected;
+  static const LatLng defaultCenter = LatLng(31.2800, 49.6035);
+
+  @override
+  void initState() {
+    super.initState();
+    selected = widget.initialLatitude != null && widget.initialLongitude != null
+      ? LatLng(widget.initialLatitude!, widget.initialLongitude!)
+      : defaultCenter;
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('انتخاب موقعیت مزار')),
+      body: Stack(children: [
+        FlutterMap(
+          options: MapOptions(
+            initialCenter: selected,
+            initialZoom: 14,
+            onTap: (tapPosition, point) => setState(() => selected = point),
+          ),
+          children: [
+            TileLayer(
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName: 'ir.yadhormoz.mobile',
+            ),
+            MarkerLayer(markers: [
+              Marker(
+                point: selected,
+                width: 52,
+                height: 52,
+                child: const Icon(Icons.location_on, color: Color(0xFFD8A94F), size: 46),
+              ),
+            ]),
+          ],
+        ),
+        Positioned(
+          right: 12, left: 12, top: 12,
+          child: Card(
+            color: const Color(0xEE151410),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Text('برای تعیین محل دقیق مزار، نقشه را لمس کنید یا نشانگر را با لمس نقطه موردنظر جابه‌جا کنید.'),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 12, right: 12, bottom: 18,
+          child: SafeArea(
+            child: FilledButton.icon(
+              onPressed: () => Navigator.pop(context, selected),
+              icon: const Icon(Icons.check),
+              label: Text('تأیید موقعیت  ${selected.latitude.toStringAsFixed(6)} ، ${selected.longitude.toStringAsFixed(6)}'),
+            ),
+          ),
+        ),
+        const Positioned(
+          right: 8, bottom: 82,
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.all(Radius.circular(5))),
+            child: Padding(padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3), child: Text('© OpenStreetMap contributors', style: TextStyle(color: Colors.black87, fontSize: 10))),
+          ),
+        ),
+      ]),
+    ),
+  );
+}
+
 class CreateMemorialPage extends StatefulWidget {
   const CreateMemorialPage({super.key, required this.token, this.memorialId});
   final String token;
@@ -1770,6 +1851,22 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
         const Divider(),
         const Text('موقعیت مزار (اختیاری)',style:TextStyle(color:Color(0xFFF1C979))),
         const SizedBox(height:8),
+        OutlinedButton.icon(
+          onPressed: saving ? null : () async {
+            final picked = await Navigator.of(context).push<LatLng>(MaterialPageRoute(builder: (_) => MapPickerPage(
+              initialLatitude: double.tryParse(lat.text),
+              initialLongitude: double.tryParse(lng.text),
+            )));
+            if (picked != null && mounted) {
+              setState(() {
+                lat.text = picked.latitude.toStringAsFixed(6);
+                lng.text = picked.longitude.toStringAsFixed(6);
+              });
+            }
+          },
+          icon: const Icon(Icons.map_outlined),
+          label: const Text('انتخاب محل مزار روی نقشه'),
+        ),
         TextField(controller:lat,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'عرض جغرافیایی',border:OutlineInputBorder())),
         const SizedBox(height:8),
         TextField(controller:lng,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'طول جغرافیایی',border:OutlineInputBorder())),
