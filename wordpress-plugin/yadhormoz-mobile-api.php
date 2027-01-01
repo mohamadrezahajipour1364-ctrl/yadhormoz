@@ -592,7 +592,7 @@ final class YadHormoz_Mobile_API {
 		}
 		$table = $wpdb->prefix . 'vcm_family_relations';
 		$rows = $wpdb->get_results( $wpdb->prepare(
-			"SELECT r.id, r.relationship, r.related_memorial_id, p.post_title
+			"SELECT r.id, r.relationship, r.related_memorial_id, r.is_auto, p.post_title
 			 FROM {$table} r INNER JOIN {$wpdb->posts} p ON p.ID=r.related_memorial_id
 			 WHERE r.memorial_id=%d ORDER BY r.created_at DESC, r.id DESC", $memorial_id
 		), ARRAY_A );
