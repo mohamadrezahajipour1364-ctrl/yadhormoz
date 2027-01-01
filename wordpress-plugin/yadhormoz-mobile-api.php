@@ -178,7 +178,7 @@ final class YadHormoz_Mobile_API {
 	/** Validate a revocable, expiring bearer token without exposing WordPress cookies. */
 	public static function require_mobile_token( $request ) {
 		$header = (string) $request->get_header( 'authorization' );
-		if ( ! preg_match( '/^Bearer\\s+([A-Za-z0-9._-]+)$/', $header, $matches ) ) {
+		if ( ! preg_match( '/^Bearer\s+([A-Za-z0-9._-]+)$/', $header, $matches ) ) {
 			return new WP_Error( 'authentication_required', 'برای ادامه وارد حساب کاربری شوید.', array( 'status' => 401 ) );
 		}
 		$token = $matches[1];
