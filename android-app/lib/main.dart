@@ -551,6 +551,16 @@ class _HomePageState extends State<HomePage> {
           } else {
             await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CreateMemorialPage(token: authToken!)));
           }
+        } else if (label.contains('چهره')) {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'people', title: label)));
+        } else if (label.contains('یادبود') || label.contains('متوفی')) {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'memorials', title: label)));
+        } else if (label.contains('اعلامیه') || label.contains('مراسم')) {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'announcements', title: label)));
+        } else if (label.contains('تبلیغ')) {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'advertisements', title: label)));
+        } else if (label.contains('مقاله') || label.contains('مطالب')) {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'articles', title: label)));
         } else if (label.contains('ورود') || label.contains('پنل') || label.contains('حساب')) {
           await showAccountDialog();
         } else if (label.contains('خانه') || url == siteUrl || url == '$siteUrl/') {
