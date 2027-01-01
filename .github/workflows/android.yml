@@ -115,7 +115,7 @@ jobs:
                   raise SystemExit("Android application tag was not found")
               source = source.replace(
                   "<application",
-                  internet_permission + "\\n    <application",
+                  internet_permission + chr(10) + "    <application",
                   1
               )
               count = 1
