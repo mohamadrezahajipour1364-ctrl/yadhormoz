@@ -875,14 +875,18 @@ final class YadHormoz_Mobile_API {
 		$name = sanitize_text_field( (string) $request->get_param( 'display_name' ) );
 		$email = sanitize_email( (string) $request->get_param( 'email' ) );
 		$phone = sanitize_text_field( (string) $request->get_param( 'phone' ) );
-		if ( '' === $name || '' === $email || ! is_email( $email ) ) {
-			return new WP_Error( 'invalid_profile', 'نام نمایشی و ایمیل معتبر الزامی است.', array( 'status' => 400 ) );
+		if ( '' === $name || ( '' !== $email && ! is_email( $email ) ) ) {
+			return new WP_Error( 'invalid_profile', 'نام نمایشی و در صورت وارد کردن، ایمیل معتبر لازم است.', array( 'status' => 400 ) );
 		}
-		$existing = get_user_by( 'email', $email );
-		if ( $existing && (int) $existing->ID !== (int) $user->ID ) {
-			return new WP_Error( 'email_exists', 'این ایمیل برای حساب دیگری ثبت شده است.', array( 'status' => 409 ) );
+		if ( '' !== $email ) {
+			$existing = get_user_by( 'email', $email );
+			if ( $existing && (int) $existing->ID !== (int) $user->ID ) {
+				return new WP_Error( 'email_exists', 'این ایمیل برای حساب دیگری ثبت شده است.', array( 'status' => 409 ) );
+			}
 		}
-		$updated = wp_update_user( array( 'ID' => $user->ID, 'display_name' => $name, 'user_email' => $email ) );
+		$profile_data = array( 'ID' => $user->ID, 'display_name' => $name );
+		if ( '' !== $email ) { $profile_data['user_email'] = $email; }
+		$updated = wp_update_user( $profile_data );
 		if ( is_wp_error( $updated ) ) {
 			return new WP_Error( 'profile_update_failed', 'ذخیره اطلاعات حساب انجام نشد.', array( 'status' => 500 ) );
 		}
