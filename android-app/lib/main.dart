@@ -643,7 +643,23 @@ class _HomePageState extends State<HomePage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 20),
-        const Text('نتایج جستجو', style: TextStyle(color: Color(0xFFF1C979), fontSize: 19)),
+        Row(children: [
+          const Expanded(child: Text('نتایج جستجو', style: TextStyle(color: Color(0xFFF1C979), fontSize: 19))),
+          TextButton.icon(
+            onPressed: showSearchDialog,
+            icon: const Icon(Icons.search, size: 18),
+            label: const Text('جستجوی جدید'),
+          ),
+          IconButton(
+            tooltip: 'بستن نتایج',
+            onPressed: () => setState(() {
+              searchMemorials = [];
+              searchPeople = [];
+              searchError = '';
+            }),
+            icon: const Icon(Icons.close, size: 20),
+          ),
+        ]),
         ...searchMemorials.map((item) => _resultTile(item, 'صفحه یادبود')),
         ...searchPeople.map((item) => _resultTile(item, 'چهره ماندگار')),
       ],
