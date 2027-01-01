@@ -55,6 +55,7 @@ class _HomePageState extends State<HomePage> {
   String? authToken;
   Map<String, dynamic>? account;
   bool authBusy = false;
+  int selectedBottomIndex = 0;
   String searchError = '';
   List<Map<String, dynamic>> searchMemorials = [];
   List<Map<String, dynamic>> searchPeople = [];
@@ -430,6 +431,48 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
+  Widget _bottomNavigation() {
+    final config = mapValue('mobile_menu');
+    if (config['enabled'] == false) return const SizedBox.shrink();
+    final menu = config['items'] is List
+      ? (config['items'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).take(5).toList()
+      : <Map<String, dynamic>>[];
+    if (menu.isEmpty) return const SizedBox.shrink();
+    final index = selectedBottomIndex < menu.length ? selectedBottomIndex : 0;
+    return NavigationBar(
+      height: 68,
+      backgroundColor: const Color(0xFF11110F),
+      indicatorColor: const Color(0xFF3A2A16),
+      selectedIndex: index,
+      onDestinationSelected: (next) async {
+        setState(() => selectedBottomIndex = next);
+        final item = menu[next];
+        final label = item['label']?.toString() ?? '';
+        final url = item['url']?.toString() ?? '';
+        if (label.contains('جستجو') || url.contains('#search')) {
+          await showSearchDialog();
+        } else if (label.contains('ثبت') && (label.contains('متوفی') || label.contains('یادبود') || url.contains('sabt-motevafi'))) {
+          if (authToken == null) {
+            await showAccountDialog();
+          } else {
+            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CreateMemorialPage(token: authToken!)));
+          }
+        } else if (label.contains('ورود') || label.contains('پنل') || label.contains('حساب')) {
+          await showAccountDialog();
+        } else if (label.contains('خانه') || url.endsWith('/')) {
+          await loadHome();
+        } else {
+          await openUrl(url);
+        }
+      },
+      destinations: menu.map((item) => NavigationDestination(
+        icon: Text(item['icon']?.toString() ?? '•', style: const TextStyle(fontSize: 20)),
+        selectedIcon: Text(item['icon']?.toString() ?? '•', style: const TextStyle(fontSize: 22, color: Color(0xFFF1C979))),
+        label: item['label']?.toString() ?? '',
+      )).toList(),
+    );
+  }
+
   Widget _homeFooter() {
     final footer = mapValue('footer');
     final social = footer['social'] is Map ? Map<String, dynamic>.from(footer['social']) : <String, dynamic>{};
@@ -528,6 +571,7 @@ class _HomePageState extends State<HomePage> {
             ]),
           ),
         ),
+        bottomNavigationBar: _bottomNavigation(),
         body: SafeArea(
           child: loading
               ? const Center(child: CircularProgressIndicator(color: gold))
