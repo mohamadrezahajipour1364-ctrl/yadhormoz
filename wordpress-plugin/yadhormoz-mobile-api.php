@@ -1403,6 +1403,18 @@ final class YadHormoz_Mobile_API {
 			return array();
 		}
 		$image = get_the_post_thumbnail_url( $post, 'medium_large' );
+		$ceremony_label = sanitize_text_field( (string) get_post_meta( $post->ID, '_vcmca_ceremony_label', true ) );
+		if ( '' === $ceremony_label ) {
+			$ceremony_type = (string) get_post_meta( $post->ID, '_vcmca_ceremony_type', true );
+			$ceremony_labels = array( 'funeral' => 'تشییع و خاکسپاری', 'third' => 'مراسم سوم', 'seventh' => 'مراسم هفتم', 'fortieth' => 'مراسم چهلم', 'anniversary' => 'سالگرد', 'mourning' => 'مراسم ختم', 'other' => 'سایر مراسم' );
+			$ceremony_label = $ceremony_labels[$ceremony_type] ?? '';
+		}
+		$ceremony_date = sanitize_text_field( (string) get_post_meta( $post->ID, '_vcmca_ceremony_date', true ) );
+		$person_category = '';
+		if ( 'vcmmp_person' === $post->post_type ) {
+			$terms = get_the_terms( $post, 'vcmmp_person_cat' );
+			if ( $terms && ! is_wp_error( $terms ) ) { $person_category = sanitize_text_field( $terms[0]->name ); }
+		}
 		return array(
 			'id' => (int) $post->ID,
 			'title' => get_the_title( $post ),
@@ -1411,6 +1423,9 @@ final class YadHormoz_Mobile_API {
 			'image' => $image ? $image : '',
 			'date' => get_post_time( DATE_W3C, true, $post ),
 			'post_type' => $post->post_type,
+			'ceremony_label' => $ceremony_label,
+			'ceremony_date' => $ceremony_date,
+			'person_category' => $person_category,
 		);
 	}
 
