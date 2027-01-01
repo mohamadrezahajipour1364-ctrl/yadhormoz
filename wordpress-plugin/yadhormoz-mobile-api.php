@@ -1548,6 +1548,41 @@ final class YadHormoz_Mobile_API {
 		) );
 	}
 
+	private static function upload_person_submission_image( WP_REST_Request $request, $field, $post_id ) {
+		$files = $request->get_file_params();
+		if ( empty( $files[$field]['name'] ) ) { return 0; }
+		$file = $files[$field];
+		if ( ! empty( $file['error'] ) || (int) ( $file['size'] ?? 0 ) > 512000 ) {
+			return new WP_Error( 'person_image_size', 'حجم تصویر بیشتر از ۵۰۰ کیلوبایت است یا فایل به‌درستی دریافت نشده است.', array( 'status' => 413 ) );
+		}
+		$image_info = @getimagesize( $file['tmp_name'] );
+		$extension = strtolower( pathinfo( (string) $file['name'], PATHINFO_EXTENSION ) );
+		$allowed = array( 'image/jpeg' => array( 'jpg', 'jpeg' ), 'image/png' => array( 'png' ), 'image/webp' => array( 'webp' ) );
+		if ( ! $image_info || empty( $image_info['mime'] ) || ! isset( $allowed[$image_info['mime']] ) || ! in_array( $extension, $allowed[$image_info['mime']], true ) ) {
+			return new WP_Error( 'person_image_format', 'فقط تصویر JPG، PNG یا WebP معتبر است.', array( 'status' => 400 ) );
+		}
+		$settings = get_option( 'vcmmp_settings', array() );
+		$min_width = absint( $settings['image_min_width'] ?? 0 );
+		$min_height = absint( $settings['image_min_height'] ?? 0 );
+		if ( ( $min_width && (int) $image_info[0] < $min_width ) || ( $min_height && (int) $image_info[1] < $min_height ) ) {
+			return new WP_Error( 'person_image_dimensions', 'ابعاد تصویر از حداقل اندازه تعیین‌شده توسط مدیر کوچک‌تر است.', array( 'status' => 400 ) );
+		}
+		$_FILES[$field] = $file;
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		$attachment_id = media_handle_upload( $field, $post_id );
+		unset( $_FILES[$field] );
+		if ( is_wp_error( $attachment_id ) ) { return new WP_Error( 'person_image_upload_failed', $attachment_id->get_error_message(), array( 'status' => 400 ) ); }
+		if ( 'portrait' === $field ) { set_post_thumbnail( $post_id, $attachment_id ); }
+		else { update_post_meta( $post_id, '_vcmmp_person_gravestone_id', (int) $attachment_id ); }
+		$owned = get_post_meta( $post_id, '_vcmmp_person_owned_attachments', true );
+		if ( ! is_array( $owned ) ) { $owned = array(); }
+		$owned[] = (int) $attachment_id;
+		update_post_meta( $post_id, '_vcmmp_person_owned_attachments', array_values( array_unique( array_map( 'absint', $owned ) ) ) );
+		return (int) $attachment_id;
+	}
+
 	/** Create a pending notable-person suggestion using the same CPT, taxonomy and metadata as the website form. */
 	public static function submit_person( WP_REST_Request $request ) {
 		$authorization = (string) $request->get_header( 'authorization' );
@@ -1572,6 +1607,7 @@ final class YadHormoz_Mobile_API {
 		$prefix = sanitize_text_field( (string) $request->get_param( 'title_prefix' ) );
 		if ( '' !== $prefix && ! in_array( $prefix, $titles, true ) ) { $prefix = ''; }
 		$input = $request->get_param( 'custom_fields' );
+		if ( is_string( $input ) ) { $decoded_input = json_decode( $input, true ); $input = is_array( $decoded_input ) ? $decoded_input : array(); }
 		$input = is_array( $input ) ? $input : array();
 		$values = array();
 		foreach ( (array) ( $settings['fields'] ?? array() ) as $field ) {
@@ -1613,6 +1649,16 @@ final class YadHormoz_Mobile_API {
 		update_post_meta( $id, '_vcmmp_person_source', sanitize_text_field( (string) $request->get_param( 'person_source' ) ) );
 		update_post_meta( $id, '_vcmmp_person_submitter_name', $submitter_name );
 		update_post_meta( $id, '_vcmmp_person_submitter_contact', sanitize_text_field( (string) $request->get_param( 'submitter_contact' ) ) );
+		$uploaded_images = array();
+		foreach ( array( 'portrait', 'gravestone' ) as $image_field ) {
+			$uploaded = self::upload_person_submission_image( $request, $image_field, $id );
+			if ( is_wp_error( $uploaded ) ) {
+				foreach ( $uploaded_images as $attachment_id ) { wp_delete_attachment( $attachment_id, true ); }
+				wp_delete_post( $id, true );
+				return $uploaded;
+			}
+			if ( $uploaded ) { $uploaded_images[] = $uploaded; }
+		}
 		return new WP_REST_Response( array( 'ok' => true, 'id' => (int) $id, 'status' => 'pending', 'message' => 'معرفی شما دریافت شد و پس از بررسی مدیریت نتیجه آن مشخص می‌شود.' ), 201 );
 	}
 
