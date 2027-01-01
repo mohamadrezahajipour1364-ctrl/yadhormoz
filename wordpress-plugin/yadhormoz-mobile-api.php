@@ -91,6 +91,15 @@ final class YadHormoz_Mobile_API {
 		);
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/member/memorial-form',
+			array(
+				'methods' => WP_REST_Server::READABLE,
+				'callback' => array( __CLASS__, 'member_memorial_form' ),
+				'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/member/memorials',
 			array(
 				array(
@@ -260,6 +269,31 @@ final class YadHormoz_Mobile_API {
 			return 0;
 		}
 		return $user_id;
+	}
+
+	/** Expose the exact configured member form schema and payment mode. */
+	public static function member_memorial_form( WP_REST_Request $request ) {
+		if ( ! in_array( 'vcm_member', (array) wp_get_current_user()->roles, true ) ) {
+			return new WP_Error( 'member_only', 'این بخش فقط برای اعضای آرامستان مجاز است.', array( 'status' => 403 ) );
+		}
+		$settings = wp_parse_args( get_option( 'vcmmp_settings', array() ), array( 'fee_mode' => 'free', 'fee_amount' => 0, 'memorial_titles' => array(), 'fields' => array() ) );
+		$fields = array();
+		foreach ( (array) $settings['fields'] as $field ) {
+			if ( ! is_array( $field ) ) { continue; }
+			$key = sanitize_key( $field['key'] ?? '' );
+			$label = sanitize_text_field( $field['label'] ?? '' );
+			$type = in_array( $field['type'] ?? 'text', array( 'text', 'date', 'textarea', 'number' ), true ) ? $field['type'] : 'text';
+			if ( '' !== $key && '' !== $label && ! in_array( $key, array( 'full_name', 'portrait', 'owner' ), true ) ) {
+				$fields[] = array( 'key' => $key, 'label' => $label, 'type' => $type, 'required' => ! empty( $field['required'] ) );
+			}
+		}
+		return rest_ensure_response( array(
+			'ok' => true,
+			'fee_mode' => ( 'paid' === ( $settings['fee_mode'] ?? 'free' ) ) ? 'paid' : 'free',
+			'fee_amount' => absint( $settings['fee_amount'] ?? 0 ),
+			'memorial_titles' => array_values( array_map( 'sanitize_text_field', (array) $settings['memorial_titles'] ) ),
+			'fields' => $fields,
+		) );
 	}
 
 	/** List only the authenticated member's own memorial pages. */
