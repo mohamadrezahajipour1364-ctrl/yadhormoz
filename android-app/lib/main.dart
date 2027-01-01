@@ -1291,6 +1291,18 @@ class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
 
   Future<void> openTransfer(Map<String, dynamic> item) async {
     try {
+      if (item['payment_method'] == 'online') {
+        final checkout = await http.post(
+          Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials/${item['id']}/checkout'),
+          headers: {'Authorization': 'Bearer ${widget.token}'},
+        );
+        final checkoutData = jsonDecode(utf8.decode(checkout.bodyBytes));
+        if (checkout.statusCode >= 300 || checkoutData is! Map || checkoutData['ok'] != true || (checkoutData['checkout_url'] ?? '').toString().isEmpty) {
+          throw Exception(checkoutData is Map ? checkoutData['message'] ?? 'لینک پرداخت دریافت نشد.' : 'لینک پرداخت دریافت نشد.');
+        }
+        await launchUrl(Uri.parse(checkoutData['checkout_url'].toString()), mode: LaunchMode.externalApplication);
+        return;
+      }
       final response = await http.get(
         Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorial-form'),
         headers: {'Authorization': 'Bearer ${widget.token}'},
@@ -1389,6 +1401,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
   XFile? portraitImage;
   XFile? gravestoneImage;
   String imagePackage = 'free';
+  String paymentMethod = 'card';
   late Future<Map<String, dynamic>> schemaRequest;
   bool saving = false;
   @override
@@ -1398,6 +1411,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
     final d = jsonDecode(utf8.decode(r.bodyBytes));
     if (r.statusCode != 200 || d is! Map || d['ok'] != true) throw Exception(d is Map ? d['message'] : 'فرم دریافت نشد');
     final schema = Map<String, dynamic>.from(d);
+    if (schema['card_payment_enabled'] != true && schema['online_payment_enabled'] == true) paymentMethod = 'online';
     if (widget.memorialId != null) {
       final detailResponse = await http.get(
         Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials/${widget.memorialId}'),
@@ -1449,7 +1463,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
     if (name.text.trim().isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام متوفی الزامی است.'))); return; }
     setState(() => saving = true);
     try {
-      final body = {'full_name': name.text.trim(), 'title_prefix': prefix.text, 'payment_method': 'card', 'image_package': imagePackage, 'burial_lat': lat.text.trim(), 'burial_lng': lng.text.trim(), 'custom_fields': fields.map((k,v) => MapEntry(k,v.text))};
+      final body = {'full_name': name.text.trim(), 'title_prefix': prefix.text, 'payment_method': paymentMethod, 'image_package': imagePackage, 'burial_lat': lat.text.trim(), 'burial_lng': lng.text.trim(), 'custom_fields': fields.map((k,v) => MapEntry(k,v.text))};
       final uri = Uri.parse(widget.memorialId == null
         ? 'https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials'
         : 'https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials/${widget.memorialId}');
@@ -1459,7 +1473,16 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
       final d = jsonDecode(utf8.decode(r.bodyBytes));
       if (r.statusCode >= 300 || d is! Map || d['ok'] != true) throw Exception(d is Map ? d['message'] : 'ثبت انجام نشد');
       if (portraitImage != null || gravestoneImage != null) { await uploadImages(int.parse(d['id'].toString())); }
-      if (mounted && d['requires_payment'] == true) { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialTransferPage(token: widget.token, memorialId: int.parse(d['id'].toString()), amount: d['fee_amount']?.toString() ?? '0', card: d['payment_card']?.toString() ?? '', owner: d['payment_owner']?.toString() ?? ''))); if (mounted) Navigator.pop(context); } else if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(d['message']?.toString() ?? 'ثبت شد'))); Navigator.pop(context); }
+      if (mounted && d['requires_payment'] == true && (d['checkout_url']?.toString() ?? '').isNotEmpty) {
+        await launchUrl(Uri.parse(d['checkout_url'].toString()), mode: LaunchMode.externalApplication);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('پس از پرداخت موفق، وضعیت صفحه در پنل به‌روزرسانی می‌شود.')));
+          Navigator.pop(context);
+        }
+      } else if (mounted && d['requires_payment'] == true) {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialTransferPage(token: widget.token, memorialId: int.parse(d['id'].toString()), amount: d['fee_amount']?.toString() ?? '0', card: d['payment_card']?.toString() ?? '', owner: d['payment_owner']?.toString() ?? '')));
+        if (mounted) Navigator.pop(context);
+      } else if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(d['message']?.toString() ?? 'ثبت شد'))); Navigator.pop(context); }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
     } finally { if (mounted) setState(() => saving = false); }
@@ -1491,17 +1514,32 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
               ),
               RadioListTile<String>(
                 contentPadding: EdgeInsets.zero, value: 'paid', groupValue: imagePackage,
-                onChanged: data['card_payment_enabled'] == true ? (value) => setState(() => imagePackage = value ?? 'free') : null,
+                onChanged: data['card_payment_enabled'] == true || data['online_payment_enabled'] == true
+                  ? (value) => setState(() => imagePackage = value ?? 'free') : null,
                 title: const Text('طرح ویژه همراه تصویر'),
-                subtitle: Text(data['card_payment_enabled'] == true
+                subtitle: Text(data['card_payment_enabled'] == true || data['online_payment_enabled'] == true
                   ? 'هزینه: ${data['image_package_fee'] ?? 200000} تومان'
-                  : 'پرداخت کارت‌به‌کارت توسط مدیر فعال نشده است.'),
+                  : 'روش پرداختی برای طرح ویژه فعال نیست.'),
               ),
-              if (imagePackage == 'paid' && data['card_payment_enabled'] == true) ...[
+              if (imagePackage == 'paid') ...[
                 const Divider(color: Color(0xFF6B512A)),
-                Text('شماره کارت: ${data['payment_card'] ?? ''}'),
-                Text('به نام: ${data['payment_owner'] ?? ''}'),
-                const Text('پس از ثبت صفحه، شماره پیگیری کارت‌به‌کارت را وارد کنید تا مدیر آن را بررسی کند.', style: TextStyle(height: 1.6)),
+                if (data['card_payment_enabled'] == true)
+                  RadioListTile<String>(
+                    contentPadding: EdgeInsets.zero, value: 'card', groupValue: paymentMethod,
+                    onChanged: (value) => setState(() => paymentMethod = value ?? 'card'),
+                    title: const Text('کارت‌به‌کارت و تأیید مدیر'),
+                  ),
+                if (data['online_payment_enabled'] == true)
+                  RadioListTile<String>(
+                    contentPadding: EdgeInsets.zero, value: 'online', groupValue: paymentMethod,
+                    onChanged: (value) => setState(() => paymentMethod = value ?? 'online'),
+                    title: const Text('پرداخت آنلاین از طریق درگاه بانکی'),
+                  ),
+                if (paymentMethod == 'card' && data['card_payment_enabled'] == true) ...[
+                  Text('شماره کارت: ${data['payment_card'] ?? ''}'),
+                  Text('به نام: ${data['payment_owner'] ?? ''}'),
+                  const Text('پس از ثبت صفحه، شماره پیگیری کارت‌به‌کارت را وارد کنید تا مدیر آن را بررسی کند.', style: TextStyle(height: 1.6)),
+                ],
               ],
             ]),
           ),
