@@ -149,6 +149,7 @@ class _HomePageState extends State<HomePage> {
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberProfilePage(token: authToken ?? '', initial: Map<String, dynamic>.from(account ?? {}), onSaved: (user) { if (mounted) setState(() => account = user); }, onPasswordChanged: () async { await secureStorage.delete(key: 'yhm_mobile_token'); if (mounted) setState(() { authToken = null; account = null; }); }))); }, child: const Text('ویرایش اطلاعات حساب')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken ?? ''))); }, child: const Text('صفحات یادبود من')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportTicketsPage(token: authToken ?? ''))); }, child: const Text('تیکت‌های پشتیبانی')),
+          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAdsPage(token: authToken ?? ''))); }, child: const Text('تبلیغات من')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => FamilyRelationsPage(token: authToken ?? ''))); }, child: const Text('نسبت‌های خانوادگی')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => CollaborationRequestsPage(token: authToken ?? ''))); }, child: const Text('درخواست‌های همکاری')),
           TextButton(onPressed: () { Navigator.pop(ctx); logout(); }, child: const Text('خروج از حساب')),
@@ -1721,6 +1722,179 @@ class _TicketDetailPageState extends State<TicketDetailPage>{
     }
   }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گفت‌وگوی پشتیبانی'),actions:[if(data!=null) IconButton(tooltip:(data!['ticket']?['status']?.toString()=='closed')?'بازگشایی تیکت':'بستن تیکت',onPressed:toggleStatus,icon:Icon(data!['ticket']?['status']?.toString()=='closed'?Icons.lock_open_outlined:Icons.lock_outline))]),body:loading?const Center(child:CircularProgressIndicator()):data==null?const Center(child:Text('تیکت در دسترس نیست')):Column(children:[Expanded(child:ListView(padding:const EdgeInsets.all(14),children:[Text(data!['ticket']?['subject']?.toString()??'',style:Theme.of(context).textTheme.titleLarge),...(data!['messages'] as List? ?? []).map((m)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['sender_role']=='admin'?'پشتیبانی':'شما',style:const TextStyle(color:Color(0xFFF1C979))),const SizedBox(height:6),Text(m['message']?.toString()??''),if((m['attachment_url']??'').toString().isNotEmpty)TextButton.icon(onPressed:()=>launchUrl(Uri.parse(m['attachment_url'].toString()),mode:LaunchMode.externalApplication),icon:const Icon(Icons.attach_file),label:const Text('مشاهده پیوست'))]))))])),Padding(padding:const EdgeInsets.all(12),child:Row(children:[Expanded(child:TextField(controller:reply,decoration:InputDecoration(hintText:replyAttachment==null?'پاسخ شما':'پاسخ شما • ${replyAttachment!.name}'))),IconButton(tooltip:'افزودن تصویر',onPressed:()async{final picked=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85,maxWidth:1800);if(picked!=null&&mounted)setState(()=>replyAttachment=picked);},icon:const Icon(Icons.attach_file,color:Color(0xFFF1C979))),IconButton(onPressed:send,icon:const Icon(Icons.send,color:Color(0xFFF1C979)))]))]));
+}
+
+class MemberAdsPage extends StatefulWidget {
+  const MemberAdsPage({super.key, required this.token});
+  final String token;
+  @override
+  State<MemberAdsPage> createState() => _MemberAdsPageState();
+}
+
+class _MemberAdsPageState extends State<MemberAdsPage> {
+  bool loading = true;
+  String error = '';
+  Map<String, dynamic> form = {};
+  List<Map<String, dynamic>> ads = [];
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load() async {
+    setState(() { loading = true; error = ''; });
+    try {
+      final results = await Future.wait([
+        http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/ads/form'), headers: {'Authorization': 'Bearer ${widget.token}'}),
+        http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/ads'), headers: {'Authorization': 'Bearer ${widget.token}'}),
+      ]);
+      final formData = jsonDecode(utf8.decode(results[0].bodyBytes));
+      final adsData = jsonDecode(utf8.decode(results[1].bodyBytes));
+      if (results[0].statusCode != 200 || formData is! Map || formData['ok'] != true ||
+          results[1].statusCode != 200 || adsData is! Map || adsData['ok'] != true) {
+        throw Exception('دریافت اطلاعات تبلیغات ناموفق بود.');
+      }
+      form = Map<String, dynamic>.from(formData);
+      ads = (adsData['items'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    } catch (e) {
+      error = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> createAd() async {
+    final title = TextEditingController();
+    final subtitle = TextEditingController();
+    final description = TextEditingController();
+    final phone = TextEditingController();
+    final address = TextEditingController();
+    XFile? image;
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, refresh) => AlertDialog(
+        title: const Text('ثبت تبلیغ جدید'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: title, decoration: const InputDecoration(labelText: 'عنوان تبلیغ *')),
+          TextField(controller: subtitle, decoration: const InputDecoration(labelText: 'زیرعنوان')),
+          TextField(controller: description, minLines: 3, maxLines: 5, decoration: const InputDecoration(labelText: 'متن تبلیغ')),
+          TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره تماس')),
+          TextField(controller: address, decoration: const InputDecoration(labelText: 'نشانی')),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1800);
+              if (picked != null) refresh(() => image = picked);
+            },
+            icon: const Icon(Icons.image_outlined),
+            label: Text(image == null ? 'انتخاب تصویر تبلیغ' : image!.name),
+          ),
+          if (form['mode'] == 'paid') Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('هزینه ثبت تبلیغ: ${form['price'] ?? 0} تومان\nشماره کارت: ${form['card_number'] ?? ''}\nبه نام: ${form['card_owner'] ?? ''}', style: const TextStyle(color: Color(0xFFF1C979), height: 1.6)),
+          ),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ثبت تبلیغ')),
+        ],
+      ),
+    ));
+    if (accepted != true || title.text.trim().isEmpty) return;
+    try {
+      final request = http.MultipartRequest('POST', Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/ads'));
+      request.headers['Authorization'] = 'Bearer ${widget.token}';
+      request.fields.addAll({
+        'title': title.text.trim(), 'subtitle': subtitle.text.trim(), 'ad_text': description.text.trim(),
+        'phone': phone.text.trim(), 'address': address.text.trim(),
+      });
+      if (image != null) request.files.add(await http.MultipartFile.fromPath('image_file', image!.path));
+      final streamed = await request.send().timeout(const Duration(seconds: 90));
+      final response = await http.Response.fromStream(streamed);
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) {
+        throw Exception(data is Map ? data['message'] ?? 'ثبت تبلیغ انجام نشد.' : 'ثبت تبلیغ انجام نشد.');
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(data['message']?.toString() ?? 'تبلیغ ثبت شد.')));
+      if (data['state'] == 'awaiting_payment' && data['id'] != null) {
+        await submitTracking(int.parse(data['id'].toString()), 'awaiting_payment');
+      }
+      await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
+  Future<void> submitTracking(int id, String state) async {
+    final code = TextEditingController();
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: Text(state == 'awaiting_renewal_payment' ? 'پیگیری پرداخت تمدید' : 'ثبت شماره پیگیری تبلیغ'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('مبلغ: ${form['price'] ?? 0} تومان\nکارت: ${form['card_number'] ?? ''}\nبه نام: ${form['card_owner'] ?? ''}'),
+        TextField(controller: code, decoration: const InputDecoration(labelText: 'شماره پیگیری تراکنش')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('بعداً')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ارسال برای بررسی')),
+      ],
+    ));
+    if (accepted != true || code.text.trim().isEmpty) return;
+    try {
+      final response = await http.post(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/ads/$id/tracking'),
+        headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json'},
+        body: jsonEncode({'tracking_code': code.text.trim()}),
+      );
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) throw Exception(data is Map ? data['message'] ?? 'ارسال پیگیری انجام نشد.' : 'ارسال پیگیری انجام نشد.');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(data['message']?.toString() ?? 'ارسال شد.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
+  Future<void> renew(Map<String, dynamic> item) async {
+    try {
+      final response = await http.post(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/ads/${item['id']}/renew'),
+        headers: {'Authorization': 'Bearer ${widget.token}'},
+      );
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) throw Exception(data is Map ? data['message'] ?? 'تمدید انجام نشد.' : 'تمدید انجام نشد.');
+      if (data['state'] == 'awaiting_renewal_payment') await submitTracking(int.parse(item['id'].toString()), 'awaiting_renewal_payment');
+      await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('تبلیغات من'), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))]),
+      floatingActionButton: FloatingActionButton.extended(onPressed: createAd, icon: const Icon(Icons.add), label: const Text('ثبت تبلیغ')),
+      body: loading ? const Center(child: CircularProgressIndicator()) : error.isNotEmpty
+        ? Center(child: Text(error))
+        : ads.isEmpty ? const Center(child: Text('هنوز تبلیغی ثبت نکرده‌اید.'))
+        : RefreshIndicator(onRefresh: load, child: ListView.builder(
+            padding: const EdgeInsets.all(12), itemCount: ads.length,
+            itemBuilder: (context, index) {
+              final item = ads[index];
+              final state = item['state']?.toString() ?? '';
+              return Card(child: ListTile(
+                title: Text(item['title']?.toString() ?? ''),
+                subtitle: Text(item['state_label']?.toString() ?? ''),
+                isThreeLine: true,
+                trailing: state == 'awaiting_payment' || state == 'awaiting_renewal_payment'
+                  ? IconButton(tooltip: 'ثبت شماره پیگیری', onPressed: () => submitTracking(int.parse(item['id'].toString()), state), icon: const Icon(Icons.payments_outlined, color: Color(0xFFF1C979)))
+                  : state == 'published' || state == 'expired'
+                    ? IconButton(tooltip: 'تمدید تبلیغ', onPressed: () => renew(item), icon: const Icon(Icons.autorenew, color: Color(0xFFF1C979)))
+                    : const Icon(Icons.hourglass_top, color: Colors.orangeAccent),
+                onTap: (item['published_url'] ?? '').toString().isNotEmpty ? () => launchUrl(Uri.parse(item['published_url'].toString()), mode: LaunchMode.externalApplication) : null,
+              ));
+            },
+          )),
+    ),
+  );
 }
 
 class CollaborationRequestsPage extends StatefulWidget {
