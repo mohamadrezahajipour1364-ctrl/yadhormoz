@@ -2307,9 +2307,14 @@ final class YadHormoz_Mobile_API {
 		}
 		$ceremony_date = sanitize_text_field( (string) get_post_meta( $post->ID, '_vcmca_ceremony_date', true ) );
 		$person_category = '';
+		$person_badge_text = '';
+		$person_badge_color = '';
 		if ( 'vcmmp_person' === $post->post_type ) {
 			$terms = get_the_terms( $post, 'vcmmp_person_cat' );
 			if ( $terms && ! is_wp_error( $terms ) ) { $person_category = sanitize_text_field( $terms[0]->name ); }
+			$person_settings = get_option( 'vcmmp_settings', array() );
+			$person_badge_text = sanitize_text_field( $person_settings['person_badge_text'] ?? 'افراد مشهور' );
+			$person_badge_color = sanitize_hex_color( $person_settings['person_badge_color'] ?? '#16a34a' ) ?: '#16a34a';
 		}
 		return array(
 			'id' => (int) $post->ID,
@@ -2322,6 +2327,8 @@ final class YadHormoz_Mobile_API {
 			'ceremony_label' => $ceremony_label,
 			'ceremony_date' => $ceremony_date,
 			'person_category' => $person_category,
+			'person_badge_text' => $person_badge_text,
+			'person_badge_color' => $person_badge_color,
 		);
 	}
 
