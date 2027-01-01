@@ -245,6 +245,30 @@ final class YadHormoz_Mobile_API {
 		);
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/member/ads/form',
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_ads_form' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/ads',
+			array(
+				array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_ads' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) ),
+				array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'create_member_ad' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/ads/(?P<id>\\d+)/tracking',
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'track_member_ad_payment' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/ads/(?P<id>\\d+)/renew',
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'renew_member_ad' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/member/ticket-form',
 			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_ticket_form' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
 		);
@@ -693,6 +717,181 @@ final class YadHormoz_Mobile_API {
 			}
 		}
 		return rest_ensure_response( array( 'ok' => true, 'status' => $decision, 'message' => 'وضعیت درخواست همکاری ثبت شد.' ) );
+	}
+
+	private static function member_ad_options() {
+		return wp_parse_args( get_option( 'vcmad_v1_options', array() ), array( 'mode' => 'free', 'price' => '0', 'ad_duration_days' => 30, 'card_owner' => '', 'card_number' => '', 'category_id' => 0 ) );
+	}
+
+	private static function member_ad_state_label( $state ) {
+		$labels = array(
+			'awaiting_payment' => 'منتظر ارسال شماره پیگیری',
+			'pending_review' => 'در انتظار تأیید مدیر',
+			'awaiting_renewal_payment' => 'منتظر پرداخت تمدید',
+			'pending_renewal_review' => 'در انتظار تأیید تمدید',
+			'published' => 'منتشرشده',
+			'expired' => 'مدت تبلیغ به پایان رسیده',
+			'rejected' => 'رد شده',
+		);
+		return $labels[$state] ?? $state;
+	}
+
+	public static function member_ads_form( WP_REST_Request $request ) {
+		$options = self::member_ad_options();
+		return rest_ensure_response( array(
+			'ok' => true,
+			'mode' => 'paid' === ( $options['mode'] ?? 'free' ) ? 'paid' : 'free',
+			'price' => absint( $options['price'] ?? 0 ),
+			'duration_days' => max( 1, absint( $options['ad_duration_days'] ?? 30 ) ),
+			'card_number' => sanitize_text_field( $options['card_number'] ?? '' ),
+			'card_owner' => sanitize_text_field( $options['card_owner'] ?? '' ),
+		) );
+	}
+
+	public static function member_ads( WP_REST_Request $request ) {
+		$posts = get_posts( array( 'post_type' => 'vcmad_request', 'post_status' => array( 'private', 'publish', 'draft', 'pending' ), 'numberposts' => 100, 'author' => get_current_user_id(), 'orderby' => 'date', 'order' => 'DESC' ) );
+		$items = array();
+		foreach ( $posts as $post ) {
+			$state = (string) get_post_meta( $post->ID, '_vcmad_state', true );
+			$published_id = absint( get_post_meta( $post->ID, '_vcmad_published_id', true ) );
+			$items[] = array(
+				'id' => (int) $post->ID,
+				'title' => $post->post_title,
+				'subtitle' => (string) get_post_meta( $post->ID, '_vcmad_subtitle', true ),
+				'ad_text' => (string) get_post_meta( $post->ID, '_vcmad_ad_text', true ),
+				'phone' => (string) get_post_meta( $post->ID, '_vcmad_phone', true ),
+				'address' => (string) get_post_meta( $post->ID, '_vcmad_address', true ),
+				'state' => $state,
+				'state_label' => self::member_ad_state_label( $state ),
+				'tracking_code' => (string) get_post_meta( $post->ID, '_vcmad_tracking_code', true ),
+				'published_url' => $published_id ? get_permalink( $published_id ) : '',
+				'expires_at' => absint( get_post_meta( $post->ID, '_vcmad_expires_at', true ) ),
+			);
+		}
+		return rest_ensure_response( array( 'ok' => true, 'items' => $items ) );
+	}
+
+	private static function publish_member_ad_post( $request_post, $attachment_id ) {
+		$title = get_the_title( $request_post );
+		$subtitle = sanitize_text_field( (string) get_post_meta( $request_post->ID, '_vcmad_subtitle', true ) );
+		$ad_text = sanitize_textarea_field( (string) get_post_meta( $request_post->ID, '_vcmad_ad_text', true ) );
+		$phone = sanitize_text_field( (string) get_post_meta( $request_post->ID, '_vcmad_phone', true ) );
+		$address = sanitize_text_field( (string) get_post_meta( $request_post->ID, '_vcmad_address', true ) );
+		$content = '<article class="yhm-native-ad" dir="rtl"><h2>' . esc_html( $title ) . '</h2>';
+		if ( $subtitle ) { $content .= '<h3>' . esc_html( $subtitle ) . '</h3>'; }
+		if ( $attachment_id ) { $image_url = wp_get_attachment_image_url( $attachment_id, 'large' ); if ( $image_url ) { $content .= '<p><img src="' . esc_url( $image_url ) . '" alt="' . esc_attr( $title ) . '" /></p>'; } }
+		if ( $ad_text ) { $content .= '<p>' . nl2br( esc_html( $ad_text ) ) . '</p>'; }
+		if ( $phone ) { $tel = preg_replace( '/[^0-9+]/', '', $phone ); $content .= '<p>شماره تماس: <a href="tel:' . esc_attr( $tel ) . '">' . esc_html( $phone ) . '</a></p>'; }
+		if ( $address ) { $content .= '<p>نشانی: ' . esc_html( $address ) . '</p>'; }
+		$content .= '</article>';
+		$published_id = absint( get_post_meta( $request_post->ID, '_vcmad_published_id', true ) );
+		$post_data = array( 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => $title, 'post_content' => $content, 'post_author' => (int) $request_post->post_author );
+		if ( $published_id && get_post( $published_id ) ) { $post_data['ID'] = $published_id; }
+		$result = wp_insert_post( $post_data, true );
+		if ( is_wp_error( $result ) ) { return $result; }
+		if ( $attachment_id ) { set_post_thumbnail( $result, $attachment_id ); }
+		$options = self::member_ad_options();
+		$category_id = absint( $options['category_id'] ?? 0 );
+		if ( ! $category_id || ! term_exists( $category_id, 'category' ) ) {
+			$term = get_category_by_slug( 'advertisements' );
+			if ( ! $term ) { $term = get_category_by_slug( 'advertising' ); }
+			$category_id = $term ? (int) $term->term_id : 0;
+		}
+		if ( $category_id ) { wp_set_post_categories( $result, array( $category_id ) ); }
+		return (int) $result;
+	}
+
+	public static function create_member_ad( WP_REST_Request $request ) {
+		$user = wp_get_current_user();
+		if ( ! $user->exists() || ! in_array( 'vcm_member', (array) $user->roles, true ) || ! post_type_exists( 'vcmad_request' ) ) {
+			return new WP_Error( 'ads_member_only', 'ثبت تبلیغ فقط برای اعضای واردشده مجاز است.', array( 'status' => 403 ) );
+		}
+		$title = sanitize_text_field( (string) $request->get_param( 'title' ) );
+		$subtitle = sanitize_text_field( (string) $request->get_param( 'subtitle' ) );
+		$ad_text = sanitize_textarea_field( (string) $request->get_param( 'ad_text' ) );
+		$phone = sanitize_text_field( (string) $request->get_param( 'phone' ) );
+		$address = sanitize_text_field( (string) $request->get_param( 'address' ) );
+		if ( '' === $title || ( '' === $subtitle && '' === $ad_text && '' === $phone && '' === $address && empty( $request->get_file_params()['image_file']['name'] ) ) ) {
+			return new WP_Error( 'ad_fields_required', 'عنوان تبلیغ و حداقل یکی از بخش‌های دیگر لازم است.', array( 'status' => 400 ) );
+		}
+		$attachment_id = 0;
+		$files = $request->get_file_params();
+		if ( ! empty( $files['image_file']['name'] ) ) {
+			$file = $files['image_file'];
+			if ( (int) ( $file['size'] ?? 0 ) > 5 * MB_IN_BYTES || ! empty( $file['error'] ) ) {
+				return new WP_Error( 'ad_image_invalid', 'تصویر تبلیغ نامعتبر یا بزرگ‌تر از ۵ مگابایت است.', array( 'status' => 413 ) );
+			}
+			$_FILES['image_file'] = $file;
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+			require_once ABSPATH . 'wp-admin/includes/media.php';
+			require_once ABSPATH . 'wp-admin/includes/image.php';
+			$uploaded = media_handle_upload( 'image_file', 0 );
+			unset( $_FILES['image_file'] );
+			if ( is_wp_error( $uploaded ) ) { return new WP_Error( 'ad_image_upload_failed', $uploaded->get_error_message(), array( 'status' => 400 ) ); }
+			$attachment_id = (int) $uploaded;
+		}
+		$request_id = wp_insert_post( array( 'post_type' => 'vcmad_request', 'post_status' => 'private', 'post_title' => $title, 'post_author' => $user->ID ), true );
+		if ( is_wp_error( $request_id ) || ! $request_id ) {
+			if ( $attachment_id ) { wp_delete_attachment( $attachment_id, true ); }
+			return new WP_Error( 'ad_save_failed', 'ثبت درخواست تبلیغ انجام نشد.', array( 'status' => 500 ) );
+		}
+		foreach ( array( 'subtitle' => $subtitle, 'ad_text' => $ad_text, 'phone' => $phone, 'address' => $address ) as $key => $value ) { update_post_meta( $request_id, '_vcmad_' . $key, $value ); }
+		update_post_meta( $request_id, '_vcmad_attachment_id', $attachment_id );
+		$options = self::member_ad_options();
+		if ( 'paid' === ( $options['mode'] ?? 'free' ) ) {
+			update_post_meta( $request_id, '_vcmad_state', 'awaiting_payment' );
+			return new WP_REST_Response( array( 'ok' => true, 'id' => (int) $request_id, 'state' => 'awaiting_payment', 'message' => 'تبلیغ ثبت شد؛ شماره پیگیری واریز را ارسال کنید.', 'price' => absint( $options['price'] ?? 0 ), 'card_number' => sanitize_text_field( $options['card_number'] ?? '' ), 'card_owner' => sanitize_text_field( $options['card_owner'] ?? '' ) ), 201 );
+		}
+		update_post_meta( $request_id, '_vcmad_state', 'published' );
+		$published_id = self::publish_member_ad_post( get_post( $request_id ), $attachment_id );
+		if ( is_wp_error( $published_id ) ) { wp_delete_post( $request_id, true ); return $published_id; }
+		update_post_meta( $request_id, '_vcmad_published_id', $published_id );
+		$duration = max( 1, min( 3650, absint( $options['ad_duration_days'] ?? 30 ) ) );
+		update_post_meta( $request_id, '_vcmad_expires_at', current_time( 'timestamp' ) + $duration * DAY_IN_SECONDS );
+		return new WP_REST_Response( array( 'ok' => true, 'id' => (int) $request_id, 'state' => 'published', 'message' => 'تبلیغ شما منتشر شد.' ), 201 );
+	}
+
+	public static function track_member_ad_payment( WP_REST_Request $request ) {
+		$id = absint( $request['id'] );
+		$post = get_post( $id );
+		$code = sanitize_text_field( (string) $request->get_param( 'tracking_code' ) );
+		$state = (string) get_post_meta( $id, '_vcmad_state', true );
+		if ( ! $post || 'vcmad_request' !== $post->post_type || (int) $post->post_author !== get_current_user_id() ) {
+			return new WP_Error( 'ad_tracking_forbidden', 'این درخواست متعلق به حساب شما نیست.', array( 'status' => 403 ) );
+		}
+		if ( '' === $code || ! in_array( $state, array( 'awaiting_payment', 'awaiting_renewal_payment' ), true ) ) {
+			return new WP_Error( 'ad_tracking_invalid', 'در حال حاضر امکان ثبت این شماره پیگیری وجود ندارد.', array( 'status' => 400 ) );
+		}
+		update_post_meta( $id, '_vcmad_tracking_code', $code );
+		update_post_meta( $id, '_vcmad_state', 'awaiting_renewal_payment' === $state ? 'pending_renewal_review' : 'pending_review' );
+		update_post_meta( $id, '_vcmad_tracking_submitted_at', current_time( 'timestamp' ) );
+		return rest_ensure_response( array( 'ok' => true, 'message' => 'شماره پیگیری برای بررسی مدیر ارسال شد.' ) );
+	}
+
+	public static function renew_member_ad( WP_REST_Request $request ) {
+		$id = absint( $request['id'] );
+		$post = get_post( $id );
+		if ( ! $post || 'vcmad_request' !== $post->post_type || (int) $post->post_author !== get_current_user_id() ) {
+			return new WP_Error( 'ad_renew_forbidden', 'این آگهی متعلق به حساب شما نیست.', array( 'status' => 403 ) );
+		}
+		$state = (string) get_post_meta( $id, '_vcmad_state', true );
+		if ( ! in_array( $state, array( 'published', 'expired' ), true ) ) {
+			return new WP_Error( 'ad_renew_invalid', 'این آگهی در وضعیت قابل تمدید نیست.', array( 'status' => 409 ) );
+		}
+		$options = self::member_ad_options();
+		if ( 'paid' === ( $options['mode'] ?? 'free' ) ) {
+			update_post_meta( $id, '_vcmad_state', 'awaiting_renewal_payment' );
+			delete_post_meta( $id, '_vcmad_tracking_code' );
+			return rest_ensure_response( array( 'ok' => true, 'state' => 'awaiting_renewal_payment', 'message' => 'درخواست تمدید ثبت شد؛ پس از واریز شماره پیگیری را ارسال کنید.', 'price' => absint( $options['price'] ?? 0 ), 'card_number' => sanitize_text_field( $options['card_number'] ?? '' ), 'card_owner' => sanitize_text_field( $options['card_owner'] ?? '' ) ) );
+		}
+		$published_id = self::publish_member_ad_post( $post, absint( get_post_meta( $id, '_vcmad_attachment_id', true ) ) );
+		if ( is_wp_error( $published_id ) ) { return $published_id; }
+		$duration = max( 1, min( 3650, absint( $options['ad_duration_days'] ?? 30 ) ) );
+		update_post_meta( $id, '_vcmad_published_id', $published_id );
+		update_post_meta( $id, '_vcmad_expires_at', current_time( 'timestamp' ) + $duration * DAY_IN_SECONDS );
+		update_post_meta( $id, '_vcmad_state', 'published' );
+		delete_post_meta( $id, '_vcmad_expired_at' );
+		return rest_ensure_response( array( 'ok' => true, 'state' => 'published', 'message' => 'آگهی تمدید و منتشر شد.' ) );
 	}
 
 	private static function ticket_tables() {
