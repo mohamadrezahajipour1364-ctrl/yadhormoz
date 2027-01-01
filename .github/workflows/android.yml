@@ -44,6 +44,19 @@ jobs:
       - name: Generate Android project files
         run: flutter create . --platforms=android --org ir.yadhormoz --project-name yadhormoz_mobile
 
+      - name: Set Android launcher label
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          source = manifest.read_text(encoding="utf-8")
+          source, count = re.subn(r'android:label="[^"]+"', 'android:label="یاد هرمز"', source, count=1)
+          if count != 1:
+              raise SystemExit("Android application label was not found")
+          manifest.write_text(source, encoding="utf-8")
+          PY
+
       - name: Install dependencies
         run: flutter pub get
 
