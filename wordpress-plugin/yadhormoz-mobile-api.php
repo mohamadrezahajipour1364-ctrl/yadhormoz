@@ -544,18 +544,33 @@ final class YadHormoz_Mobile_API {
 		$files = $request->get_file_params();
 		$allowed = array( 'portrait', 'gravestone' );
 		$uploaded = array();
+		$settings = wp_parse_args( get_option( 'vcmmp_settings', array() ), array( 'fee_mode' => 'free' ) );
+		$image_package = (string) get_post_meta( $id, '_vcmmp_image_package', true );
+		$payment_status = (string) get_post_meta( $id, '_vcmmp_payment_status', true );
+		$may_upload = 'free' === ( $settings['fee_mode'] ?? 'free' ) || ( 'paid' === $image_package && 'paid' === $payment_status );
+		if ( ! $may_upload && ( ! empty( $files['portrait']['name'] ) || ! empty( $files['gravestone']['name'] ) ) ) {
+			return new WP_Error( 'image_package_required', 'بارگذاری تصویر برای این صفحه پس از تأیید پرداخت بسته تصویری فعال می‌شود.', array( 'status' => 402 ) );
+		}
 		foreach ( $allowed as $field ) {
 			if ( empty( $files[$field] ) || empty( $files[$field]['name'] ) ) { continue; }
 			$file = $files[$field];
-			if ( ! empty( $file['error'] ) ) {
+			if ( ! empty( $file['error'] ) || empty( $file['tmp_name'] ) || ! is_file( $file['tmp_name'] ) ) {
 				return new WP_Error( 'upload_error', 'بارگذاری تصویر با خطا روبه‌رو شد.', array( 'status' => 400 ) );
 			}
-			if ( empty( $file['size'] ) || (int) $file['size'] > 8 * MB_IN_BYTES ) {
-				return new WP_Error( 'image_size', 'حجم هر تصویر باید حداکثر ۸ مگابایت باشد.', array( 'status' => 400 ) );
+			if ( empty( $file['size'] ) || (int) $file['size'] > 512000 ) {
+				return new WP_Error( 'image_size', 'حجم هر تصویر باید حداکثر ۵۰۰ کیلوبایت باشد.', array( 'status' => 400 ) );
 			}
+			$image_info = @getimagesize( $file['tmp_name'] );
 			$checked = wp_check_filetype_and_ext( $file['tmp_name'], $file['name'] );
-			if ( empty( $checked['type'] ) || 0 !== strpos( $checked['type'], 'image/' ) || ! in_array( $checked['type'], array( 'image/jpeg', 'image/png', 'image/webp', 'image/gif' ), true ) ) {
-				return new WP_Error( 'image_type', 'فقط تصویرهای JPG، PNG، WEBP یا GIF مجاز هستند.', array( 'status' => 400 ) );
+			$extensions = array( 'image/jpeg' => array( 'jpg', 'jpeg' ), 'image/png' => array( 'png' ), 'image/webp' => array( 'webp' ) );
+			$extension = strtolower( pathinfo( (string) $file['name'], PATHINFO_EXTENSION ) );
+			if ( ! $image_info || empty( $image_info['mime'] ) || empty( $checked['type'] ) || ! isset( $extensions[$image_info['mime']] ) || ! in_array( $extension, $extensions[$image_info['mime']], true ) ) {
+				return new WP_Error( 'image_type', 'فقط تصویرهای معتبر JPG، PNG یا WEBP مجاز هستند.', array( 'status' => 400 ) );
+			}
+			$min_w = absint( $settings['image_min_width'] ?? 0 );
+			$min_h = absint( $settings['image_min_height'] ?? 0 );
+			if ( ( $min_w && (int) $image_info[0] < $min_w ) || ( $min_h && (int) $image_info[1] < $min_h ) ) {
+				return new WP_Error( 'image_dimensions', 'ابعاد تصویر از حداقل اندازه تعیین‌شده کوچک‌تر است.', array( 'status' => 400 ) );
 			}
 		}
 		require_once ABSPATH . 'wp-admin/includes/file.php';
@@ -570,6 +585,10 @@ final class YadHormoz_Mobile_API {
 			} else {
 				update_post_meta( $id, '_vcmmp_gravestone_id', (int) $attachment_id );
 			}
+			$owned = get_post_meta( $id, '_vcmmp_owned_attachments', true );
+			if ( ! is_array( $owned ) ) { $owned = array(); }
+			$owned[] = (int) $attachment_id;
+			update_post_meta( $id, '_vcmmp_owned_attachments', array_values( array_unique( array_map( 'absint', $owned ) ) ) );
 			$uploaded[$field] = wp_get_attachment_image_url( $attachment_id, 'large' );
 		}
 		return rest_ensure_response( array( 'ok' => true, 'uploaded' => $uploaded, 'message' => 'تصاویر صفحه یادبود بارگذاری شدند.' ) );
