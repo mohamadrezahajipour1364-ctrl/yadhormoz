@@ -2146,9 +2146,10 @@ final class YadHormoz_Mobile_API {
 			}
 		}
 		$portrait = get_the_post_thumbnail_url( $post, 'large' );
-		if ( ! $portrait ) { $default_image_id = absint( self::theme_value( 'yg_memorial_default_image', 0 ) ); if ( $default_image_id ) { $portrait = wp_get_attachment_image_url( $default_image_id, 'large' ); } }
+		if ( ! $portrait ) { $portrait = esc_url_raw( (string) ( $memorial_settings['default_portrait_image'] ?? $memorial_settings['default_memorial_image'] ?? '' ) ); }
 		$stone_id = absint( get_post_meta( $id, '_vcmmp_gravestone_id', true ) );
 		$stone = $stone_id ? wp_get_attachment_image_url( $stone_id, 'large' ) : '';
+		if ( ! $stone ) { $stone = esc_url_raw( (string) ( $memorial_settings['default_gravestone_image'] ?? $memorial_settings['default_memorial_image'] ?? '' ) ); }
 		$notes_query = new WP_Query( array(
 			'post_type' => 'vcm_memorial_note', 'post_status' => 'publish',
 			'posts_per_page' => 50, 'meta_key' => '_vcmmp_memorial_id',
@@ -2295,8 +2296,8 @@ final class YadHormoz_Mobile_API {
 		}
 		$image = get_the_post_thumbnail_url( $post, 'medium_large' );
 		if ( ! $image && in_array( $post->post_type, array( 'vcm_memorial', 'vcmmp_person' ), true ) ) {
-			$default_image_id = absint( self::theme_value( 'yg_memorial_default_image', 0 ) );
-			if ( $default_image_id ) { $image = wp_get_attachment_image_url( $default_image_id, 'medium_large' ); }
+			$memorial_settings = get_option( 'vcmmp_settings', array() );
+			$image = esc_url_raw( (string) ( $memorial_settings['default_portrait_image'] ?? $memorial_settings['default_memorial_image'] ?? '' ) );
 		}
 		$ceremony_label = sanitize_text_field( (string) get_post_meta( $post->ID, '_vcmca_ceremony_label', true ) );
 		if ( '' === $ceremony_label ) {
