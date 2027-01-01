@@ -1009,7 +1009,7 @@ final class YadHormoz_Mobile_API {
 	public static function memorial_detail( WP_REST_Request $request ) {
 		$id = absint( $request->get_param( 'id' ) );
 		$post = get_post( $id );
-		if ( ! $post || 'vcm_memorial' !== $post->post_type || 'publish' !== $post->post_status ) {
+		if ( ! $post || ! in_array( $post->post_type, array( 'vcm_memorial', 'vcmmp_person' ), true ) || 'publish' !== $post->post_status ) {
 			return new WP_Error( 'memorial_not_found', 'صفحه یادبود پیدا نشد.', array( 'status' => 404 ) );
 		}
 		$custom = array();
@@ -1051,6 +1051,8 @@ final class YadHormoz_Mobile_API {
 			'gravestone' => $stone ? $stone : '', 'fields' => $custom,
 			'field_labels' => $field_labels,
 			'bio' => sanitize_textarea_field( (string) get_post_meta( $id, '_vcmmp_bio', true ) ),
+			'content' => wp_strip_all_tags( strip_shortcodes( (string) $post->post_content ) ),
+			'post_type' => $post->post_type,
 			'burial_lat' => (string) get_post_meta( $id, '_vcmmp_burial_lat', true ),
 			'burial_lng' => (string) get_post_meta( $id, '_vcmmp_burial_lng', true ),
 			'fatiha_count' => absint( get_post_meta( $id, '_vcmmp_fatiha_count', true ) ),
