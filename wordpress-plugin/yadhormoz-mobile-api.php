@@ -267,6 +267,11 @@ final class YadHormoz_Mobile_API {
 				$hero_image = (string) wp_get_attachment_image_url( $image_id, 'full' );
 			}
 		}
+		if ( '' === $hero_image && function_exists( 'get_template_directory_uri' ) ) {
+			$hero_image = get_template_directory_uri() . '/assets/images/memorial-hero.png';
+		}
+		$logo_id = absint( get_theme_mod( 'custom_logo', 0 ) );
+		$logo_url = $logo_id ? wp_get_attachment_image_url( $logo_id, 'full' ) : '';
 
 		$category = get_category_by_slug( 'advertisements' );
 		if ( ! $category ) {
