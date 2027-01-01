@@ -87,12 +87,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> authenticate({required bool register, required String login,
-    required String password, String name = '', String email = ''}) async {
+    required String password, String name = '', String phone = ''}) async {
     setState(() { authBusy = true; });
     try {
       final uri = Uri.parse('$siteUrl/wp-json/yadhormoz-mobile/v1/auth/${register ? 'register' : 'login'}');
       final payload = register
-          ? <String, dynamic>{'display_name': name, 'email': email, 'username': login, 'password': password}
+          ? <String, dynamic>{'display_name': name, 'phone': phone, 'username': login, 'password': password}
           : <String, dynamic>{'login': login, 'password': password};
       final response = await http.post(uri,
           headers: {'Content-Type': 'application/json; charset=utf-8'},
@@ -159,14 +159,14 @@ class _HomePageState extends State<HomePage> {
     final login = TextEditingController();
     final password = TextEditingController();
     final name = TextEditingController();
-    final email = TextEditingController();
+    final phone = TextEditingController();
     await showDialog<void>(context: context, builder: (ctx) => StatefulBuilder(
       builder: (ctx, refresh) => AlertDialog(
         backgroundColor: const Color(0xFF191713),
         title: Text(register ? 'ایجاد حساب کاربری' : 'ورود به حساب'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           if (register) _searchField(name, 'نام و نام خانوادگی'),
-          if (register) _searchField(email, 'ایمیل'),
+          if (register) _searchField(phone, 'شماره موبایل (مثلاً 09123456789)'),
           _searchField(login, 'نام کاربری یا ایمیل'),
           _searchField(password, 'رمز عبور'),
           if (register) const Text('رمز عبور باید حداقل ۸ نویسه باشد.', style: TextStyle(color: Colors.white60)),
@@ -177,7 +177,7 @@ class _HomePageState extends State<HomePage> {
           FilledButton(
             onPressed: authBusy ? null : () => authenticate(
               register: register, login: login.text, password: password.text,
-              name: name.text, email: email.text),
+              name: name.text, phone: phone.text),
             child: authBusy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                 : Text(register ? 'ثبت‌نام' : 'ورود')),
         ],
