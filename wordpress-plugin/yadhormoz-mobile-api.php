@@ -191,6 +191,11 @@ final class YadHormoz_Mobile_API {
 		);
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/member/ticket-form',
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_ticket_form' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/member/tickets',
 			array(
 				array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_tickets' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) ),
@@ -536,6 +541,12 @@ final class YadHormoz_Mobile_API {
 	private static function ticket_tables() {
 		global $wpdb;
 		return array( $wpdb->prefix . 'vcm_tickets', $wpdb->prefix . 'vcm_ticket_replies' );
+	}
+
+	public static function member_ticket_form( WP_REST_Request $request ) {
+		$defaults = array( 'departments' => array( array( 'id' => 'support', 'name' => 'پشتیبانی عمومی' ) ), 'fields' => array() );
+		$settings = wp_parse_args( get_option( 'vcmst_settings', array() ), $defaults );
+		return rest_ensure_response( array( 'ok' => true, 'departments' => array_values( (array) $settings['departments'] ), 'fields' => array_values( (array) $settings['fields'] ), 'priorities' => array( 'low' => 'کم', 'normal' => 'عادی', 'high' => 'زیاد', 'urgent' => 'فوری' ) ) );
 	}
 
 	public static function member_tickets( WP_REST_Request $request ) {
