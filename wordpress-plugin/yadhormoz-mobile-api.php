@@ -255,6 +255,12 @@ final class YadHormoz_Mobile_API {
 		);
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/member/family-preview',
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'preview_family_relation' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/member/family-search',
 			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'search_family_memorials' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
 		);
