@@ -800,7 +800,7 @@ final class YadHormoz_Mobile_API {
 		$user = wp_get_current_user();
 		$memorial_id = absint( $request->get_param( 'memorial_id' ) );
 		$memorial = get_post( $memorial_id );
-		if ( ! $user->exists() || ! in_array( 'vcm_member', (array) $user->roles, true ) ) {
+		if ( ! $user->exists() ) {
 			return new WP_Error( 'member_only', 'برای درخواست همکاری باید وارد حساب عضو شوید.', array( 'status' => 403 ) );
 		}
 		if ( ! $memorial || 'vcm_memorial' !== $memorial->post_type || 'publish' !== $memorial->post_status || (int) $memorial->post_author === (int) $user->ID || self::member_can_manage_memorial( $memorial_id, $user->ID ) ) {
