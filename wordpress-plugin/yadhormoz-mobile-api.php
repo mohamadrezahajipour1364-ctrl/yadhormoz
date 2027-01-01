@@ -245,6 +245,12 @@ final class YadHormoz_Mobile_API {
 		);
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/member/people',
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_people_submissions' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/member/ads/form',
 			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_ads_form' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
 		);
@@ -1636,6 +1642,24 @@ final class YadHormoz_Mobile_API {
 	}
 
 	/** Public form schema for suggesting a notable person, matching the website's submission form. */
+	public static function member_people_submissions( WP_REST_Request $request ) {
+		$posts = get_posts( array( 'post_type' => 'vcmmp_person', 'post_status' => array( 'publish', 'pending', 'draft', 'private' ), 'numberposts' => 100, 'author' => get_current_user_id(), 'orderby' => 'date', 'order' => 'DESC' ) );
+		$items = array();
+		foreach ( $posts as $post ) {
+			$terms = get_the_terms( $post, 'vcmmp_person_cat' );
+			$category = $terms && ! is_wp_error( $terms ) ? $terms[0]->name : '';
+			$items[] = array(
+				'id' => (int) $post->ID,
+				'title' => get_the_title( $post ),
+				'status' => $post->post_status,
+				'category' => sanitize_text_field( $category ),
+				'url' => 'publish' === $post->post_status ? get_permalink( $post ) : '',
+				'date' => get_post_time( DATE_W3C, true, $post ),
+			);
+		}
+		return rest_ensure_response( array( 'ok' => true, 'items' => $items ) );
+	}
+
 	public static function people_form( WP_REST_Request $request ) {
 		$settings = get_option( 'vcmmp_settings', array() );
 		$fields = array();
