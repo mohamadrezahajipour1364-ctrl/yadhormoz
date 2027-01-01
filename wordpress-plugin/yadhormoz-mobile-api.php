@@ -735,7 +735,7 @@ final class YadHormoz_Mobile_API {
 		$id = absint( $request['id'] );
 		$post = get_post( $id );
 		$user = wp_get_current_user();
-		if ( ! $post || 'vcm_memorial' !== $post->post_type || (int) $post->post_author !== (int) $user->ID ) {
+		if ( ! $user->exists() || ! in_array( 'vcm_member', (array) $user->roles, true ) || ! $post || 'vcm_memorial' !== $post->post_type || (int) $post->post_author !== (int) $user->ID ) {
 			return new WP_Error( 'memorial_forbidden', 'این صفحه متعلق به حساب شما نیست.', array( 'status' => 403 ) );
 		}
 		$settings = get_option( 'vcmmp_settings', array() );
