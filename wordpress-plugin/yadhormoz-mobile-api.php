@@ -927,6 +927,20 @@ final class YadHormoz_Mobile_API {
 		);
 		$articles = self::serialize_posts( $articles_query->posts );
 
+		$navigation = array();
+		$locations = get_nav_menu_locations();
+		$menu_id = absint( $locations['primary'] ?? 0 );
+		if ( $menu_id ) {
+			$menu_items = wp_get_nav_menu_items( $menu_id );
+			foreach ( (array) $menu_items as $menu_item ) {
+				$navigation[] = array(
+					'title' => sanitize_text_field( $menu_item->title ),
+					'url' => esc_url_raw( $menu_item->url ),
+					'parent' => absint( $menu_item->menu_item_parent ),
+				);
+			}
+		}
+
 		$settings = array(
 			'show_hero'          => self::theme_flag( 'yg_show_hero', true ),
 			'show_memorials'     => self::theme_flag( 'yg_show_memorials', true ),
@@ -961,6 +975,23 @@ final class YadHormoz_Mobile_API {
 				'announcements' => self::category_posts( 'announcement', $announcement_limit ),
 				'advertisements' => $category ? self::category_posts( (string) $category->slug, $advertisement_limit ) : array(),
 				'articles' => $articles,
+				'navigation' => $navigation,
+				'footer' => array(
+					'brand_visible' => self::theme_flag( 'yg_show_footer_brand', true ),
+					'about' => self::theme_value( 'yg_footer_about', 'یاد و نام عزیزانمان در دل‌ها زنده و جاودان است.' ),
+					'contact_visible' => self::theme_flag( 'yg_show_footer_contact', true ),
+					'phone' => self::theme_value( 'yg_footer_phone', '' ),
+					'address' => self::theme_value( 'yg_footer_address', '' ),
+					'links_visible' => self::theme_flag( 'yg_show_footer_links', true ),
+					'copyright' => self::theme_value( 'yg_footer_copyright', '' ),
+					'social' => array(
+						'telegram' => self::theme_value( 'yg_social_telegram', '' ),
+						'instagram' => self::theme_value( 'yg_social_instagram', '' ),
+						'bale' => self::theme_value( 'yg_social_bale', '' ),
+						'eitaa' => self::theme_value( 'yg_social_eitaa', '' ),
+						'whatsapp' => self::theme_value( 'yg_social_whatsapp', '' ),
+					),
+				),
 				'links' => array(
 					'people' => home_url( '/chehreha/' ),
 					'member_panel' => self::portal_url(),
