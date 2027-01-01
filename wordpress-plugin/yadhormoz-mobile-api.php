@@ -1786,6 +1786,7 @@ final class YadHormoz_Mobile_API {
 			array(
 				'ok'       => true,
 				'settings' => $settings,
+				'section_texts' => array( 'people' => 'شهدا، هنرمندان، فرهنگیان و بزرگان رامهرمز؛ یاد و نام کسانی که بخشی از هویت شهر ما هستند.' ),
 				'music' => self::background_music_data(),
 				'stats' => self::live_stats_data(),
 				'branding' => array(
