@@ -416,8 +416,10 @@ class _HomePageState extends State<HomePage> {
                           Text(item['ceremony_label'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFF1C979), fontSize: 11)),
                         if ((item['ceremony_date'] ?? '').toString().isNotEmpty)
                           Text('تاریخ: ${item['ceremony_date']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 10)),
+                        if ((item['person_badge_text'] ?? '').toString().isNotEmpty)
+                          Text(item['person_badge_text'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFF1C979), fontSize: 11, fontWeight: FontWeight.bold)),
                         if ((item['person_category'] ?? '').toString().isNotEmpty)
-                          Text(item['person_category'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFF1C979), fontSize: 11)),
+                          Text(item['person_category'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 10)),
                         const Spacer(),
                         const Row(children: [Text('مشاهده', style: TextStyle(color: Color(0xFFF1C979), fontSize: 12)), Spacer(), Icon(Icons.arrow_back_ios_new, size: 12, color: Color(0xFFF1C979))]),
                       ]),
