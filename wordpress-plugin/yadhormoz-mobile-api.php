@@ -91,6 +91,16 @@ final class YadHormoz_Mobile_API {
 		);
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/member/memorials',
+			array(
+				'methods' => WP_REST_Server::READABLE,
+				'callback' => array( __CLASS__, 'member_memorials' ),
+				'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
+			)
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/auth/logout',
 			array(
 				'methods' => WP_REST_Server::CREATABLE,
@@ -226,6 +236,31 @@ final class YadHormoz_Mobile_API {
 			return 0;
 		}
 		return $user_id;
+	}
+
+	/** List only the authenticated member's own memorial pages. */
+	public static function member_memorials( WP_REST_Request $request ) {
+		$query = new WP_Query( array(
+			'post_type' => 'vcm_memorial',
+			'post_status' => array( 'publish', 'draft', 'pending' ),
+			'author' => get_current_user_id(),
+			'posts_per_page' => 100,
+			'orderby' => 'date',
+			'order' => 'DESC',
+		) );
+		$items = array();
+		foreach ( $query->posts as $post ) {
+			$image = get_the_post_thumbnail_url( $post, 'medium' );
+			$items[] = array(
+				'id' => (int) $post->ID,
+				'title' => get_the_title( $post ),
+				'url' => 'publish' === $post->post_status ? get_permalink( $post ) : '',
+				'image' => $image ? $image : '',
+				'status' => $post->post_status,
+				'date' => get_post_time( DATE_W3C, true, $post ),
+			);
+		}
+		return rest_ensure_response( array( 'ok' => true, 'items' => $items, 'count' => count( $items ) ) );
 	}
 
 	public static function current_member( WP_REST_Request $request ) {
