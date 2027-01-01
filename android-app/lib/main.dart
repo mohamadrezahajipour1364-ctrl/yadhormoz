@@ -792,7 +792,18 @@ class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
                 leading: const Icon(Icons.favorite_outline, color: Color(0xFFC9953F)),
                 title: Text(item['title']?.toString() ?? ''),
                 subtitle: Text(status),
-                trailing: item['status'] == 'publish' ? const Icon(Icons.chevron_left) : null,
+                trailing: payment == 'unpaid' || payment == 'review'
+                    ? const Icon(Icons.hourglass_top, color: Colors.orangeAccent)
+                    : IconButton(
+                        tooltip: 'ویرایش صفحه',
+                        icon: const Icon(Icons.edit_outlined, color: Color(0xFFC9953F)),
+                        onPressed: () async {
+                          await Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => CreateMemorialPage(token: widget.token, memorialId: int.tryParse(item['id'].toString())),
+                          ));
+                          if (mounted) setState(() { request = load(); });
+                        },
+                      ),
                 onTap: item['status'] == 'publish' ? () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => MemorialDetailPage(id: int.tryParse(item['id'].toString()) ?? 0),
                 )) : null,
@@ -806,8 +817,9 @@ class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
 }
 
 class CreateMemorialPage extends StatefulWidget {
-  const CreateMemorialPage({super.key, required this.token});
+  const CreateMemorialPage({super.key, required this.token, this.memorialId});
   final String token;
+  final int? memorialId;
   @override
   State<CreateMemorialPage> createState() => _CreateMemorialPageState();
 }
@@ -827,7 +839,28 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
     final r = await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorial-form'), headers: {'Authorization': 'Bearer ${widget.token}'});
     final d = jsonDecode(utf8.decode(r.bodyBytes));
     if (r.statusCode != 200 || d is! Map || d['ok'] != true) throw Exception(d is Map ? d['message'] : 'فرم دریافت نشد');
-    return Map<String, dynamic>.from(d);
+    final schema = Map<String, dynamic>.from(d);
+    if (widget.memorialId != null) {
+      final detailResponse = await http.get(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials/${widget.memorialId}'),
+        headers: {'Authorization': 'Bearer ${widget.token}'},
+      );
+      final detail = jsonDecode(utf8.decode(detailResponse.bodyBytes));
+      if (detailResponse.statusCode != 200 || detail is! Map || detail['ok'] != true) {
+        throw Exception(detail is Map ? detail['message'] ?? 'اطلاعات صفحه دریافت نشد.' : 'اطلاعات صفحه دریافت نشد.');
+      }
+      name.text = detail['title']?.toString() ?? '';
+      prefix.text = detail['title_prefix']?.toString() ?? '';
+      lat.text = detail['burial_lat']?.toString() ?? '';
+      lng.text = detail['burial_lng']?.toString() ?? '';
+      if (detail['fields'] is Map) {
+        (detail['fields'] as Map).forEach((key, value) {
+          fields[key.toString()] = TextEditingController(text: value?.toString() ?? '');
+        });
+      }
+      schema['existing'] = detail;
+    }
+    return schema;
   }
   Future<void> uploadImages(int memorialId) async {
     if (portraitImage == null && gravestoneImage == null) return;
@@ -858,10 +891,15 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
     setState(() => saving = true);
     try {
       final body = {'full_name': name.text.trim(), 'title_prefix': prefix.text, 'payment_method': 'card', 'burial_lat': lat.text.trim(), 'burial_lng': lng.text.trim(), 'custom_fields': fields.map((k,v) => MapEntry(k,v.text))};
-      final r = await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials'), headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json; charset=utf-8'}, body: jsonEncode(body));
+      final uri = Uri.parse(widget.memorialId == null
+        ? 'https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials'
+        : 'https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials/${widget.memorialId}');
+      final r = widget.memorialId == null
+        ? await http.post(uri, headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json; charset=utf-8'}, body: jsonEncode(body))
+        : await http.put(uri, headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json; charset=utf-8'}, body: jsonEncode(body));
       final d = jsonDecode(utf8.decode(r.bodyBytes));
       if (r.statusCode >= 300 || d is! Map || d['ok'] != true) throw Exception(d is Map ? d['message'] : 'ثبت انجام نشد');
-      if (d['requires_payment'] != true) { await uploadImages(int.parse(d['id'].toString())); }
+      if (portraitImage != null || gravestoneImage != null) { await uploadImages(int.parse(d['id'].toString())); }
       if (mounted && d['requires_payment'] == true) { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialTransferPage(token: widget.token, memorialId: int.parse(d['id'].toString()), amount: d['fee_amount']?.toString() ?? '0', card: d['payment_card']?.toString() ?? '', owner: d['payment_owner']?.toString() ?? ''))); if (mounted) Navigator.pop(context); } else if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(d['message']?.toString() ?? 'ثبت شد'))); Navigator.pop(context); }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
@@ -871,7 +909,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
   void dispose() { name.dispose(); prefix.dispose(); lat.dispose(); lng.dispose(); for (final c in fields.values) { c.dispose(); } super.dispose(); }
   @override
   Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl, child: Scaffold(
-    appBar: AppBar(title: const Text('ثبت صفحه یادبود')),
+    appBar: AppBar(title: Text(widget.memorialId == null ? 'ثبت صفحه یادبود' : 'ویرایش صفحه یادبود')),
     body: FutureBuilder<Map<String,dynamic>>(future: schemaRequest, builder: (context,s) {
       if (s.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
       if (s.hasError || !s.hasData) return Center(child: Text(s.error?.toString() ?? 'فرم در دسترس نیست'));
@@ -901,7 +939,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
         const SizedBox(height:8),
         TextField(controller:lng,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'طول جغرافیایی',border:OutlineInputBorder())),
         const SizedBox(height:16),
-        FilledButton.icon(onPressed:saving?null:save,icon:saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.save_outlined),label:Text(paid?'ثبت صفحه و ادامه پرداخت':'ثبت صفحه یادبود')),
+        FilledButton.icon(onPressed:saving?null:save,icon:saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.save_outlined),label:Text(widget.memorialId != null ? 'ذخیره تغییرات' : (paid?'ثبت صفحه و ادامه پرداخت':'ثبت صفحه یادبود'))),
       ]);
     }),
   ));
