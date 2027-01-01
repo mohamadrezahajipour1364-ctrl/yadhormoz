@@ -709,12 +709,15 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
                 )),
               ]),
             )),
-            if ((data['bio'] ?? '').toString().trim().isNotEmpty) Card(color: const Color(0xFF151410), child: Padding(
-              padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('زندگی‌نامه', style: TextStyle(color: Color(0xFFF1C979), fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8), Text(data['bio'].toString()),
-              ]),
-            )),
+            if ((data['bio']?.toString().trim().isNotEmpty == true) || (data['content']?.toString().trim().isNotEmpty == true))
+              Card(color: const Color(0xFF151410), child: Padding(
+                padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(data['bio']?.toString().trim().isNotEmpty == true ? 'زندگی‌نامه' : 'درباره این چهره',
+                    style: const TextStyle(color: Color(0xFFF1C979), fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  Text(data['bio']?.toString().trim().isNotEmpty == true ? data['bio'].toString() : data['content'].toString()),
+                ]),
+              )),
             if (lat != null && lng != null) OutlinedButton.icon(
               onPressed: () => launchUrl(Uri.parse('https://balad.ir/location?latitude=$lat&longitude=$lng&zoom=16'), mode: LaunchMode.externalApplication),
               icon: const Icon(Icons.map_outlined), label: const Text('نمایش موقعیت مزار در بلد'),
@@ -1158,7 +1161,24 @@ class _TicketDetailPageState extends State<TicketDetailPage>{
   Future<void> load() async { try {final r=await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/tickets/${widget.id}'),headers:{'Authorization':'Bearer ${widget.token}'});final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode!=200||d is! Map||d['ok']!=true)throw Exception(d is Map?d['message']??'خطا':'خطا');if(mounted)setState(()=>data=Map<String,dynamic>.from(d));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>loading=false);} }
   @override void initState(){super.initState();load();}
   Future<void> send() async {if(reply.text.trim().isEmpty)return;final r=await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/tickets/${widget.id}/reply'),headers:{'Authorization':'Bearer ${widget.token}','Content-Type':'application/json'},body:jsonEncode({'message':reply.text.trim()}));final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode>=300||d is! Map||d['ok']!=true){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(d is Map?d['message']??'ارسال نشد':'ارسال نشد')));return;}reply.clear();setState(()=>loading=true);await load();}
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گفت‌وگوی پشتیبانی')),body:loading?const Center(child:CircularProgressIndicator()):data==null?const Center(child:Text('تیکت در دسترس نیست')):Column(children:[Expanded(child:ListView(padding:const EdgeInsets.all(14),children:[Text(data!['ticket']?['subject']?.toString()??'',style:Theme.of(context).textTheme.titleLarge),...(data!['messages'] as List? ?? []).map((m)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['sender_role']=='admin'?'پشتیبانی':'شما',style:const TextStyle(color:Color(0xFFF1C979))),const SizedBox(height:6),Text(m['message']?.toString()??'')]))))])),Padding(padding:const EdgeInsets.all(12),child:Row(children:[Expanded(child:TextField(controller:reply,decoration:const InputDecoration(hintText:'پاسخ شما'))),IconButton(onPressed:send,icon:const Icon(Icons.send,color:Color(0xFFF1C979)))]))]));
+  Future<void> toggleStatus() async {
+    final current = data?['ticket']?['status']?.toString() ?? '';
+    try {
+      final response = await http.post(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/tickets/${widget.id}/toggle'),
+        headers: {'Authorization': 'Bearer ${widget.token}'},
+      );
+      final result = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || result is! Map || result['ok'] != true) {
+        throw Exception(result is Map ? result['message'] ?? 'تغییر وضعیت انجام نشد.' : 'تغییر وضعیت انجام نشد.');
+      }
+      await load();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(current == 'closed' ? 'تیکت دوباره باز شد.' : 'تیکت بسته شد.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گفت‌وگوی پشتیبانی'),actions:[if(data!=null) IconButton(tooltip:(data!['ticket']?['status']?.toString()=='closed')?'بازگشایی تیکت':'بستن تیکت',onPressed:toggleStatus,icon:Icon(data!['ticket']?['status']?.toString()=='closed'?Icons.lock_open_outlined:Icons.lock_outline))]),body:loading?const Center(child:CircularProgressIndicator()):data==null?const Center(child:Text('تیکت در دسترس نیست')):Column(children:[Expanded(child:ListView(padding:const EdgeInsets.all(14),children:[Text(data!['ticket']?['subject']?.toString()??'',style:Theme.of(context).textTheme.titleLarge),...(data!['messages'] as List? ?? []).map((m)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['sender_role']=='admin'?'پشتیبانی':'شما',style:const TextStyle(color:Color(0xFFF1C979))),const SizedBox(height:6),Text(m['message']?.toString()??'')]))))])),Padding(padding:const EdgeInsets.all(12),child:Row(children:[Expanded(child:TextField(controller:reply,decoration:const InputDecoration(hintText:'پاسخ شما'))),IconButton(onPressed:send,icon:const Icon(Icons.send,color:Color(0xFFF1C979)))]))]));
 }
 
 class FamilyRelationsPage extends StatefulWidget {
