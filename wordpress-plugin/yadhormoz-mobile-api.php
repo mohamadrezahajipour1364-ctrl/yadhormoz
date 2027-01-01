@@ -371,13 +371,20 @@ final class YadHormoz_Mobile_API {
 			$key = sanitize_key( $field['key'] ?? '' );
 			$label = sanitize_text_field( $field['label'] ?? '' );
 			if ( '' !== $key && '' !== $label && ! in_array( $key, array( 'full_name', 'portrait', 'owner' ), true ) ) {
-				$allowed_fields[$key] = array( 'label' => $label, 'required' => ! empty( $field['required'] ) );
+				$type = in_array( $field['type'] ?? 'text', array( 'text', 'date', 'textarea', 'number' ), true ) ? $field['type'] : 'text';
+				$allowed_fields[$key] = array( 'label' => $label, 'required' => ! empty( $field['required'] ), 'type' => $type );
 			}
 		}
 		$input_fields = $request->get_param( 'custom_fields' );
 		$input_fields = is_array( $input_fields ) ? $input_fields : array();
 		foreach ( $allowed_fields as $key => $field ) {
-			$value = sanitize_textarea_field( (string) ( $input_fields[$key] ?? '' ) );
+			$raw_value = (string) ( $input_fields[$key] ?? '' );
+			if ( 'number' === $field['type'] ) {
+				$raw_value = strtr( $raw_value, array( '۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9' ) );
+				$value = is_numeric( $raw_value ) ? (string) $raw_value : '';
+			} else {
+				$value = sanitize_textarea_field( $raw_value );
+			}
 			if ( $field['required'] && '' === trim( $value ) ) {
 				return new WP_Error( 'required_field', sprintf( 'تکمیل فیلد «%s» الزامی است.', $field['label'] ), array( 'status' => 400 ) );
 			}
