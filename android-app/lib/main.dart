@@ -744,9 +744,11 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
   }
 
   Future<Map<String, dynamic>> load() async {
-    final response = await http.get(Uri.parse(
-      'https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/memorial/${widget.id}',
-    )).timeout(const Duration(seconds: 25));
+    final headers = widget.token == null ? <String, String>{} : {'Authorization': 'Bearer ${widget.token}'};
+    final response = await http.get(
+      Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/memorial/${widget.id}'),
+      headers: headers,
+    ).timeout(const Duration(seconds: 25));
     final data = jsonDecode(utf8.decode(response.bodyBytes));
     if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
       throw Exception(data is Map ? (data['message'] ?? 'صفحه یادبود دریافت نشد.') : 'خطا در دریافت اطلاعات');
