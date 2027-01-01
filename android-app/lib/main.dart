@@ -712,7 +712,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
     if (name.text.trim().isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام متوفی الزامی است.'))); return; }
     setState(() => saving = true);
     try {
-      final body = {'full_name': name.text.trim(), 'title_prefix': prefix.text, 'burial_lat': lat.text.trim(), 'burial_lng': lng.text.trim(), 'custom_fields': fields.map((k,v) => MapEntry(k,v.text))};
+      final body = {'full_name': name.text.trim(), 'title_prefix': prefix.text, 'payment_method': 'card', 'burial_lat': lat.text.trim(), 'burial_lng': lng.text.trim(), 'custom_fields': fields.map((k,v) => MapEntry(k,v.text))};
       final r = await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials'), headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json; charset=utf-8'}, body: jsonEncode(body));
       final d = jsonDecode(utf8.decode(r.bodyBytes));
       if (r.statusCode != 200 || d is! Map || d['ok'] != true) throw Exception(d is Map ? d['message'] : 'ثبت انجام نشد');
