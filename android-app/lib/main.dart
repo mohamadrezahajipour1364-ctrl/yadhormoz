@@ -575,6 +575,7 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
           }
           final data = snapshot.data!;
           final fields = data['fields'] is Map ? Map<String, dynamic>.from(data['fields']) : <String, dynamic>{};
+          final fieldLabels = data['field_labels'] is Map ? Map<String, dynamic>.from(data['field_labels']) : <String, dynamic>{};
           final notes = data['notes'] is List ? (data['notes'] as List).whereType<Map>().toList() : <Map>[];
           final lat = double.tryParse(data['burial_lat']?.toString() ?? '');
           final lng = double.tryParse(data['burial_lng']?.toString() ?? '');
@@ -589,7 +590,7 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
                 const Text('مشخصات', style: TextStyle(color: Color(0xFFF1C979), fontSize: 18, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 ...fields.entries.where((e) => e.value.toString().trim().isNotEmpty).map((e) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5), child: Text('${e.key}: ${e.value}'),
+                  padding: const EdgeInsets.symmetric(vertical: 5), child: Text('${fieldLabels[e.key] ?? e.key}: ${e.value}'),
                 )),
               ]),
             )),
