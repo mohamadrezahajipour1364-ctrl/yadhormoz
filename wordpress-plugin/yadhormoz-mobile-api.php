@@ -1667,7 +1667,25 @@ final class YadHormoz_Mobile_API {
 		);
 	}
 
+	private static function record_mobile_visit() {
+		global $wpdb;
+		$table = $wpdb->prefix . 'vcm_live_stats';
+		$exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
+		if ( $exists !== $table ) { return; }
+		$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
+		if ( $ua && preg_match( '/bot|crawl|spider|slurp|facebookexternalhit|preview/i', $ua ) ) { return; }
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		if ( ! $ip ) { return; }
+		$identity = 'guest:' . $ip . '|' . $ua;
+		$hash = hash_hmac( 'sha256', $identity, wp_salt( 'auth' ) );
+		$wpdb->query( $wpdb->prepare(
+			"INSERT INTO {$table} (visitor_hash, visit_date, last_seen) VALUES (%s,%s,%s) ON DUPLICATE KEY UPDATE last_seen = VALUES(last_seen)",
+			$hash, current_time( 'Y-m-d' ), gmdate( 'Y-m-d H:i:s' )
+		) );
+	}
+
 	private static function live_stats_data() {
+		self::record_mobile_visit();
 		global $wpdb;
 		$users = (int) ( count_users()['total_users'] ?? 0 );
 		$count = wp_count_posts( 'vcm_memorial' );
