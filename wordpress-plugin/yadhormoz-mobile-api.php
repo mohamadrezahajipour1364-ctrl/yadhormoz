@@ -1268,6 +1268,7 @@ final class YadHormoz_Mobile_API {
 			}
 		}
 		$portrait = get_the_post_thumbnail_url( $post, 'large' );
+		if ( ! $portrait ) { $default_image_id = absint( self::theme_value( 'yg_memorial_default_image', 0 ) ); if ( $default_image_id ) { $portrait = wp_get_attachment_image_url( $default_image_id, 'large' ); } }
 		$stone_id = absint( get_post_meta( $id, '_vcmmp_gravestone_id', true ) );
 		$stone = $stone_id ? wp_get_attachment_image_url( $stone_id, 'large' ) : '';
 		$notes_query = new WP_Query( array(
