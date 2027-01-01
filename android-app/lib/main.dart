@@ -875,6 +875,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
   final Map<String, TextEditingController> fields = {};
   XFile? portraitImage;
   XFile? gravestoneImage;
+  String imagePackage = 'free';
   late Future<Map<String, dynamic>> schemaRequest;
   bool saving = false;
   @override
@@ -895,6 +896,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
       }
       name.text = detail['title']?.toString() ?? '';
       prefix.text = detail['title_prefix']?.toString() ?? '';
+      imagePackage = detail['image_package']?.toString() == 'paid' ? 'paid' : 'free';
       lat.text = detail['burial_lat']?.toString() ?? '';
       lng.text = detail['burial_lng']?.toString() ?? '';
       if (detail['fields'] is Map) {
@@ -934,7 +936,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
     if (name.text.trim().isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام متوفی الزامی است.'))); return; }
     setState(() => saving = true);
     try {
-      final body = {'full_name': name.text.trim(), 'title_prefix': prefix.text, 'payment_method': 'card', 'burial_lat': lat.text.trim(), 'burial_lng': lng.text.trim(), 'custom_fields': fields.map((k,v) => MapEntry(k,v.text))};
+      final body = {'full_name': name.text.trim(), 'title_prefix': prefix.text, 'payment_method': 'card', 'image_package': imagePackage, 'burial_lat': lat.text.trim(), 'burial_lng': lng.text.trim(), 'custom_fields': fields.map((k,v) => MapEntry(k,v.text))};
       final uri = Uri.parse(widget.memorialId == null
         ? 'https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials'
         : 'https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials/${widget.memorialId}');
@@ -963,7 +965,34 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
       final configured=data['fields'] is List ? (data['fields'] as List).whereType<Map>().toList() : <Map>[];
       for(final f in configured) { final k=f['key'].toString(); fields.putIfAbsent(k,()=>TextEditingController()); }
       return ListView(padding: const EdgeInsets.all(16), children: [
-        if(paid) Card(color: const Color(0xFF382A17), child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('هزینه ثبت: ${data['fee_amount']} تومان'), Text('کارت: ${data['payment_card'] ?? ''}'), Text('به نام: ${data['payment_owner'] ?? ''}'), const Text('پس از ثبت صفحه، شماره پیگیری کارت‌به‌کارت را وارد می‌کنید و درخواست برای تأیید مدیر ارسال می‌شود.')]))),
+        if(paid && widget.memorialId == null) Card(
+          color: const Color(0xFF211A10),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('انتخاب طرح صفحه یادبود', style: TextStyle(color: Color(0xFFF1C979), fontWeight: FontWeight.bold, fontSize: 17)),
+              RadioListTile<String>(
+                contentPadding: EdgeInsets.zero, value: 'free', groupValue: imagePackage,
+                onChanged: (value) => setState(() => imagePackage = value ?? 'free'),
+                title: const Text('طرح رایگان'), subtitle: const Text('ثبت صفحه بدون امکان افزودن تصویر'),
+              ),
+              RadioListTile<String>(
+                contentPadding: EdgeInsets.zero, value: 'paid', groupValue: imagePackage,
+                onChanged: data['card_payment_enabled'] == true ? (value) => setState(() => imagePackage = value ?? 'free') : null,
+                title: const Text('طرح ویژه همراه تصویر'),
+                subtitle: Text(data['card_payment_enabled'] == true
+                  ? 'هزینه: ${data['image_package_fee'] ?? 200000} تومان'
+                  : 'پرداخت کارت‌به‌کارت توسط مدیر فعال نشده است.'),
+              ),
+              if (imagePackage == 'paid' && data['card_payment_enabled'] == true) ...[
+                const Divider(color: Color(0xFF6B512A)),
+                Text('شماره کارت: ${data['payment_card'] ?? ''}'),
+                Text('به نام: ${data['payment_owner'] ?? ''}'),
+                const Text('پس از ثبت صفحه، شماره پیگیری کارت‌به‌کارت را وارد کنید تا مدیر آن را بررسی کند.', style: TextStyle(height: 1.6)),
+              ],
+            ]),
+          ),
+        ),
         const Text('اطلاعات متوفی',style: TextStyle(color: Color(0xFFF1C979),fontSize:18,fontWeight:FontWeight.bold)),
         const SizedBox(height:10),
         TextField(controller:name,decoration:const InputDecoration(labelText:'نام متوفی *',border:OutlineInputBorder())),
@@ -972,10 +1001,13 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
         const SizedBox(height:10),
         ...configured.map((f) { final k=f['key'].toString(); return Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:fields[k],maxLines:f['type']=='textarea'?4:1,keyboardType:f['type']=='number'?TextInputType.number:TextInputType.text,decoration:InputDecoration(labelText:'${f['label']}${f['required']==true?' *':''}',border:const OutlineInputBorder()))); }),
         const Divider(),
-        const Text('تصاویر صفحه یادبود (اختیاری)',style:TextStyle(color:Color(0xFFF1C979),fontWeight:FontWeight.bold)),
-        const SizedBox(height:8),
-        OutlinedButton.icon(onPressed:saving?null:()=>chooseImage(true),icon:const Icon(Icons.person_outline),label:Text(portraitImage==null?'انتخاب تصویر متوفی': 'تصویر متوفی: ${portraitImage!.name}')),
-        OutlinedButton.icon(onPressed:saving?null:()=>chooseImage(false),icon:const Icon(Icons.image_outlined),label:Text(gravestoneImage==null?'انتخاب تصویر سنگ مزار': 'تصویر سنگ مزار: ${gravestoneImage!.name}')),
+        if (!paid || (widget.memorialId != null && imagePackage == 'paid' && (data['existing']?['payment_status'] == 'paid'))) ...[
+          const Text('تصاویر صفحه یادبود',style:TextStyle(color:Color(0xFFF1C979),fontWeight:FontWeight.bold)),
+          const SizedBox(height:8),
+          OutlinedButton.icon(onPressed:saving?null:()=>chooseImage(true),icon:const Icon(Icons.person_outline),label:Text(portraitImage==null?'انتخاب تصویر متوفی': 'تصویر متوفی: ${portraitImage!.name}')),
+          OutlinedButton.icon(onPressed:saving?null:()=>chooseImage(false),icon:const Icon(Icons.image_outlined),label:Text(gravestoneImage==null?'انتخاب تصویر سنگ مزار': 'تصویر سنگ مزار: ${gravestoneImage!.name}')),
+        ] else
+          const Text('بارگذاری تصاویر پس از تأیید پرداخت طرح ویژه فعال می‌شود.', style: TextStyle(color: Colors.white60)),
         const Divider(),
         const Text('موقعیت مزار (اختیاری)',style:TextStyle(color:Color(0xFFF1C979))),
         const SizedBox(height:8),
