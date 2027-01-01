@@ -144,6 +144,7 @@ class _HomePageState extends State<HomePage> {
           Text(account?['phone']?.toString() ?? ''),
         ]),
         actions: [
+          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken ?? ''))); }, child: const Text('صفحات یادبود من')),
           TextButton(onPressed: () { Navigator.pop(ctx); logout(); }, child: const Text('خروج از حساب')),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
         ],
@@ -622,6 +623,63 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
               ))),
             ],
           ]);
+        },
+      ),
+    ),
+  );
+}
+
+
+class MemberMemorialsPage extends StatefulWidget {
+  const MemberMemorialsPage({super.key, required this.token});
+  final String token;
+  @override
+  State<MemberMemorialsPage> createState() => _MemberMemorialsPageState();
+}
+
+class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
+  late Future<List<Map<String, dynamic>>> request;
+  @override
+  void initState() { super.initState(); request = load(); }
+  Future<List<Map<String, dynamic>>> load() async {
+    final response = await http.get(
+      Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials'),
+      headers: {'Authorization': 'Bearer ${widget.token}'},
+    ).timeout(const Duration(seconds: 20));
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
+      throw Exception(data is Map ? (data['message'] ?? 'دریافت صفحات انجام نشد.') : 'خطا در دریافت اطلاعات');
+    }
+    return data['items'] is List ? (data['items'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : [];
+  }
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('صفحات یادبود من')),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: request,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+          if (snapshot.hasError) return Center(child: Text(snapshot.error.toString().replaceFirst('Exception: ', '')));
+          final items = snapshot.data ?? [];
+          if (items.isEmpty) return const Center(child: Text('هنوز صفحه یادبودی ثبت نکرده‌اید.'));
+          return ListView.builder(
+            padding: const EdgeInsets.all(14), itemCount: items.length,
+            itemBuilder: (context, index) {
+              final item = items[index];
+              final status = item['status'] == 'publish' ? 'منتشرشده' : (item['status'] == 'pending' ? 'در انتظار بررسی' : 'پیش‌نویس');
+              return Card(color: const Color(0xFF151410), child: ListTile(
+                leading: const Icon(Icons.favorite_outline, color: Color(0xFFC9953F)),
+                title: Text(item['title']?.toString() ?? ''),
+                subtitle: Text(status),
+                trailing: item['status'] == 'publish' ? const Icon(Icons.chevron_left) : null,
+                onTap: item['status'] == 'publish' ? () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => MemorialDetailPage(id: int.tryParse(item['id'].toString()) ?? 0),
+                )) : null,
+              ));
+            },
+          );
         },
       ),
     ),
