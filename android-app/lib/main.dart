@@ -430,6 +430,42 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
+  Widget _homeFooter() {
+    final footer = mapValue('footer');
+    final social = footer['social'] is Map ? Map<String, dynamic>.from(footer['social']) : <String, dynamic>{};
+    final brandVisible = footer['brand_visible'] != false;
+    final contactVisible = footer['contact_visible'] != false;
+    final linksVisible = footer['links_visible'] != false;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: const Color(0xFF11110F), borderRadius: BorderRadius.circular(18), border: Border.all(color: gold.withValues(alpha: .35))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (brandVisible) ...[
+          const Text('❖ یاد هرمز', style: TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 7),
+          Text(footer['about']?.toString() ?? 'یاد و نام عزیزانمان در دل‌ها زنده و جاودان است.', style: const TextStyle(color: Colors.white70, height: 1.7)),
+        ],
+        if (contactVisible) ...[
+          const SizedBox(height: 16),
+          const Text('موقعیت و تماس', style: TextStyle(color: Color(0xFFF1C979), fontWeight: FontWeight.bold)),
+          if ((footer['address'] ?? '').toString().isNotEmpty) Text('⌖ ${footer['address']}'),
+          if ((footer['phone'] ?? '').toString().isNotEmpty)
+            TextButton.icon(onPressed: () => launchUrl(Uri.parse('tel:${footer['phone']}')), icon: const Icon(Icons.call, size: 17), label: Text(footer['phone'].toString()), style: TextButton.styleFrom(alignment: Alignment.centerRight, padding: EdgeInsets.zero)),
+        ],
+        if (linksVisible && social.values.any((v) => v.toString().trim().isNotEmpty)) ...[
+          const SizedBox(height: 10),
+          const Text('ما را دنبال کنید', style: TextStyle(color: Color(0xFFF1C979), fontWeight: FontWeight.bold)),
+          Wrap(spacing: 8, children: social.entries.where((e) => e.value.toString().trim().isNotEmpty).map((e) => OutlinedButton(onPressed: () => openUrl(e.value.toString()), child: Text(e.key))).toList()),
+        ],
+        if ((footer['copyright'] ?? '').toString().isNotEmpty) ...[
+          const Divider(color: Color(0xFF4A3A22), height: 24),
+          Text(footer['copyright'].toString(), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+        ],
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final hero = mapValue('hero');
@@ -459,6 +495,38 @@ class _HomePageState extends State<HomePage> {
               icon: const Icon(Icons.refresh),
             ),
           ],
+        ),
+        drawer: Drawer(
+          backgroundColor: const Color(0xFF11110F),
+          child: SafeArea(
+            child: ListView(padding: EdgeInsets.zero, children: [
+              Container(
+                padding: const EdgeInsets.all(22),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(colors: [Color(0xFF342513), Color(0xFF15110B)], begin: Alignment.topRight, end: Alignment.bottomLeft),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Icon(Icons.local_florist_outlined, color: Color(0xFFF1C979), size: 38),
+                  const SizedBox(height: 8),
+                  Text((branding['name'] ?? 'یاد هرمز').toString(), style: const TextStyle(color: Color(0xFFF1C979), fontSize: 20, fontWeight: FontWeight.bold)),
+                  Text((branding['tagline'] ?? 'سامانه یادبود و تکریم درگذشتگان').toString(), style: const TextStyle(color: Colors.white70)),
+                ]),
+              ),
+              ListTile(leading: const Icon(Icons.home_outlined, color: gold), title: const Text('صفحه اصلی'), onTap: () => Navigator.pop(context)),
+              ListTile(leading: const Icon(Icons.search, color: gold), title: const Text('جستجوی متوفیان'), onTap: () { Navigator.pop(context); showSearchDialog(); }),
+              ...items('navigation').map((entry) => ListTile(
+                leading: const Icon(Icons.chevron_left, color: gold),
+                title: Text(entry['title']?.toString() ?? ''),
+                onTap: () { Navigator.pop(context); openUrl(entry['url']?.toString() ?? ''); },
+              )),
+              const Divider(color: Color(0xFF4A3A22)),
+              ListTile(
+                leading: Icon(account == null ? Icons.login : Icons.account_circle_outlined, color: gold),
+                title: Text(account == null ? 'ورود و عضویت' : 'حساب کاربری'),
+                onTap: () { Navigator.pop(context); showAccountDialog(); },
+              ),
+            ]),
+          ),
         ),
         body: SafeArea(
           child: loading
@@ -519,11 +587,7 @@ class _HomePageState extends State<HomePage> {
                         section(heading('advertisements', 'تبلیغات'), 'advertisements'),
                         section(heading('articles', 'جدیدترین مقالات'), 'articles'),
                         const SizedBox(height: 30),
-                        const Center(child: Text(
-                          'یاد هرمز | یاد و خاطره عزیزان، همیشه ماندگار است',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.white54),
-                        )),
+                        _homeFooter(),
                       ],
                     ),
         ),
