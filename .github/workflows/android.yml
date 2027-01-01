@@ -5,6 +5,8 @@ on:
   push:
     paths:
       - "android-app/**"
+      - "wordpress-plugin/**"
+      - "docs/**"
       - ".github/workflows/android.yml"
 
 permissions:
