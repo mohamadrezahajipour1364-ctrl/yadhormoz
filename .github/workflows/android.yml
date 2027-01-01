@@ -122,7 +122,7 @@ jobs:
           if "isMinifyEnabled = true" not in source:
               source = source.replace("buildTypes {", "buildTypes {\n        release {\n            isMinifyEnabled = true\n            isShrinkResources = true\n            proguardFiles(getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\")\n        }")
           path.write_text(source, encoding="utf-8")
-          Path("android/app/proguard-rules.pro").write_text("-keep class io.flutter.** { *; }\n", encoding="utf-8")
+          Path("android/app/proguard-rules.pro").write_text("-keep class io.flutter.** { *; }\n-dontwarn com.google.android.play.core.**\n", encoding="utf-8")
           PY
 
       - name: ساخت APK کم‌حجم برای معماری‌های جداگانه
