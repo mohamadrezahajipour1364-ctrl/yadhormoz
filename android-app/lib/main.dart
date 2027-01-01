@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:image_picker/image_picker.dart';
 
 void main() => runApp(const YadHormozApp());
 
@@ -700,6 +701,8 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
   final lat = TextEditingController();
   final lng = TextEditingController();
   final Map<String, TextEditingController> fields = {};
+  XFile? portraitImage;
+  XFile? gravestoneImage;
   late Future<Map<String, dynamic>> schemaRequest;
   bool saving = false;
   @override
@@ -710,6 +713,30 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
     if (r.statusCode != 200 || d is! Map || d['ok'] != true) throw Exception(d is Map ? d['message'] : 'فرم دریافت نشد');
     return Map<String, dynamic>.from(d);
   }
+  Future<void> uploadImages(int memorialId) async {
+    if (portraitImage == null && gravestoneImage == null) return;
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials/$memorialId/images'),
+    );
+    request.headers['Authorization'] = 'Bearer ${widget.token}';
+    if (portraitImage != null) {
+      request.files.add(await http.MultipartFile.fromPath('portrait', portraitImage!.path));
+    }
+    if (gravestoneImage != null) {
+      request.files.add(await http.MultipartFile.fromPath('gravestone', gravestoneImage!.path));
+    }
+    final streamed = await request.send().timeout(const Duration(seconds: 90));
+    final response = await http.Response.fromStream(streamed);
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
+      throw Exception(data is Map ? (data['message'] ?? 'بارگذاری تصاویر انجام نشد.') : 'بارگذاری تصاویر انجام نشد.');
+    }
+  }
+  Future<void> chooseImage(bool portrait) async {
+    final image = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1800);
+    if (image != null && mounted) setState(() { if (portrait) { portraitImage = image; } else { gravestoneImage = image; } });
+  }
   Future<void> save() async {
     if (name.text.trim().isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام متوفی الزامی است.'))); return; }
     setState(() => saving = true);
@@ -718,6 +745,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
       final r = await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials'), headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json; charset=utf-8'}, body: jsonEncode(body));
       final d = jsonDecode(utf8.decode(r.bodyBytes));
       if (r.statusCode != 200 || d is! Map || d['ok'] != true) throw Exception(d is Map ? d['message'] : 'ثبت انجام نشد');
+      await uploadImages(int.parse(d['id'].toString()));
       if (mounted && d['requires_payment'] == true) { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialTransferPage(token: widget.token, memorialId: int.parse(d['id'].toString()), amount: d['fee_amount']?.toString() ?? '0', card: d['payment_card']?.toString() ?? '', owner: d['payment_owner']?.toString() ?? ''))); if (mounted) Navigator.pop(context); } else if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(d['message']?.toString() ?? 'ثبت شد'))); Navigator.pop(context); }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
@@ -745,6 +773,11 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
         if(titles.isNotEmpty) DropdownButtonFormField<String>(value:prefix.text.isEmpty?'':prefix.text,decoration:const InputDecoration(labelText:'عنوان',border:OutlineInputBorder()),items:[const DropdownMenuItem(value:'',child:Text('بدون عنوان')),...titles.map((v)=>DropdownMenuItem(value:v,child:Text(v)))],onChanged:(v)=>prefix.text=v??''),
         const SizedBox(height:10),
         ...configured.map((f) { final k=f['key'].toString(); return Padding(padding:const EdgeInsets.only(bottom:10),child:TextField(controller:fields[k],maxLines:f['type']=='textarea'?4:1,keyboardType:f['type']=='number'?TextInputType.number:TextInputType.text,decoration:InputDecoration(labelText:'${f['label']}${f['required']==true?' *':''}',border:const OutlineInputBorder()))); }),
+        const Divider(),
+        const Text('تصاویر صفحه یادبود (اختیاری)',style:TextStyle(color:Color(0xFFF1C979),fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),
+        OutlinedButton.icon(onPressed:saving?null:()=>chooseImage(true),icon:const Icon(Icons.person_outline),label:Text(portraitImage==null?'انتخاب تصویر متوفی': 'تصویر متوفی: ${portraitImage!.name}')),
+        OutlinedButton.icon(onPressed:saving?null:()=>chooseImage(false),icon:const Icon(Icons.image_outlined),label:Text(gravestoneImage==null?'انتخاب تصویر سنگ مزار': 'تصویر سنگ مزار: ${gravestoneImage!.name}')),
         const Divider(),
         const Text('موقعیت مزار (اختیاری)',style:TextStyle(color:Color(0xFFF1C979))),
         const SizedBox(height:8),
