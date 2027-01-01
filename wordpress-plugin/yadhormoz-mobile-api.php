@@ -300,6 +300,11 @@ final class YadHormoz_Mobile_API {
 			array(
 				'ok'       => true,
 				'settings' => $settings,
+				'branding' => array(
+					'name' => get_bloginfo( 'name' ),
+					'tagline' => get_bloginfo( 'description' ),
+					'logo' => $logo_url ? $logo_url : '',
+				),
 				'hero'     => array(
 					'title' => self::theme_value( 'yg_hero_title', 'یادشان همیشه جاودان' ),
 					'text'  => self::theme_value( 'yg_hero_text', 'به یاد درگذشتگان عزیز؛ با احترام و مهر' ),
