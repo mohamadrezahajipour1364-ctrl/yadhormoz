@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Yad Hormoz Mobile API
  * Description: REST API bridge for the native Yad Hormoz app, using the existing WordPress data and theme settings.
- * Version: 0.3.0
+ * Version: 0.4.0
  * Author: Yad Hormoz
  * Requires PHP: 7.4
  * Text Domain: yadhormoz-mobile-api
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class YadHormoz_Mobile_API {
-	const VERSION = '0.3.0';
+	const VERSION = '0.4.0';
 	const REST_NAMESPACE = 'yadhormoz-mobile/v1';
 
 	public static function init() {
@@ -155,6 +155,48 @@ final class YadHormoz_Mobile_API {
 				'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
 				'args' => array( 'id' => array( 'sanitize_callback' => 'absint' ) ),
 			)
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/family-relations',
+			array(
+				array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'family_relations' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) ),
+				array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'add_family_relation' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/family-relations/(?P<id>\\d+)',
+			array( 'methods' => WP_REST_Server::DELETABLE, 'callback' => array( __CLASS__, 'delete_family_relation' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/family-search',
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'search_family_memorials' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/tickets',
+			array(
+				array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_tickets' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) ),
+				array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'create_member_ticket' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/tickets/(?P<id>\\d+)',
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_ticket_detail' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/tickets/(?P<id>\\d+)/reply',
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'reply_member_ticket' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/tickets/(?P<id>\\d+)/toggle',
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'toggle_member_ticket' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
 		);
 
 		register_rest_route(
@@ -333,6 +375,159 @@ final class YadHormoz_Mobile_API {
 			'memorial_titles' => array_values( array_map( 'sanitize_text_field', (array) $settings['memorial_titles'] ) ),
 			'fields' => $fields,
 		) );
+	}
+
+	/** Check whether a member owns or collaborates on a memorial. */
+	private static function member_can_manage_memorial( $memorial_id, $user_id ) {
+		$post = get_post( absint( $memorial_id ) );
+		if ( ! $post || 'vcm_memorial' !== $post->post_type ) { return false; }
+		if ( (int) $post->post_author === (int) $user_id || user_can( $user_id, 'manage_options' ) ) { return true; }
+		$collabs = get_post_meta( $memorial_id, '_vcmmp_collaborators', true );
+		return is_array( $collabs ) && in_array( (int) $user_id, array_map( 'intval', $collabs ), true );
+	}
+
+	public static function family_relations( WP_REST_Request $request ) {
+		global $wpdb;
+		$user_id = get_current_user_id();
+		$memorial_id = absint( $request->get_param( 'memorial_id' ) );
+		if ( ! self::member_can_manage_memorial( $memorial_id, $user_id ) ) {
+			return new WP_Error( 'family_forbidden', 'اجازه مدیریت نسبت‌های این صفحه را ندارید.', array( 'status' => 403 ) );
+		}
+		$table = $wpdb->prefix . 'vcm_family_relations';
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT r.id, r.relationship, r.related_memorial_id, p.post_title
+			 FROM {$table} r INNER JOIN {$wpdb->posts} p ON p.ID=r.related_memorial_id
+			 WHERE r.memorial_id=%d ORDER BY r.created_at DESC, r.id DESC", $memorial_id
+		), ARRAY_A );
+		$items = array();
+		foreach ( (array) $rows as $row ) {
+			$items[] = array( 'id' => (int) $row['id'], 'related_memorial_id' => (int) $row['related_memorial_id'], 'title' => $row['post_title'], 'relationship' => $row['relationship'], 'url' => get_permalink( (int) $row['related_memorial_id'] ) );
+		}
+		return rest_ensure_response( array( 'ok' => true, 'items' => $items ) );
+	}
+
+	public static function search_family_memorials( WP_REST_Request $request ) {
+		$memorial_id = absint( $request->get_param( 'memorial_id' ) );
+		$term = sanitize_text_field( (string) $request->get_param( 'term' ) );
+		if ( ! self::member_can_manage_memorial( $memorial_id, get_current_user_id() ) ) {
+			return new WP_Error( 'family_forbidden', 'دسترسی غیرمجاز است.', array( 'status' => 403 ) );
+		}
+		if ( function_exists( 'mb_strlen' ) ? mb_strlen( $term, 'UTF-8' ) < 2 : strlen( $term ) < 2 ) {
+			return rest_ensure_response( array( 'ok' => true, 'items' => array() ) );
+		}
+		$posts = get_posts( array( 'post_type' => 'vcm_memorial', 'post_status' => 'publish', 'posts_per_page' => 20, 's' => $term, 'post__not_in' => array( $memorial_id ), 'orderby' => 'title', 'order' => 'ASC' ) );
+		$items = array();
+		foreach ( $posts as $post ) {
+			$items[] = array( 'id' => (int) $post->ID, 'title' => get_the_title( $post ), 'image' => get_the_post_thumbnail_url( $post, 'thumbnail' ) ?: '' );
+		}
+		return rest_ensure_response( array( 'ok' => true, 'items' => $items ) );
+	}
+
+	public static function add_family_relation( WP_REST_Request $request ) {
+		global $wpdb;
+		$user_id = get_current_user_id();
+		$memorial_id = absint( $request->get_param( 'memorial_id' ) );
+		$related_id = absint( $request->get_param( 'related_memorial_id' ) );
+		$relationship = sanitize_text_field( (string) $request->get_param( 'relationship' ) );
+		if ( ! self::member_can_manage_memorial( $memorial_id, $user_id ) ) {
+			return new WP_Error( 'family_forbidden', 'اجازه مدیریت این صفحه را ندارید.', array( 'status' => 403 ) );
+		}
+		if ( ! $related_id || $related_id === $memorial_id || 'vcm_memorial' !== get_post_type( $related_id ) || 'publish' !== get_post_status( $related_id ) || '' === $relationship ) {
+			return new WP_Error( 'invalid_relation', 'متوفی و نسبت معتبر را انتخاب کنید.', array( 'status' => 400 ) );
+		}
+		$table = $wpdb->prefix . 'vcm_family_relations';
+		$inserted = $wpdb->insert( $table, array( 'memorial_id' => $memorial_id, 'related_memorial_id' => $related_id, 'relationship' => $relationship, 'created_by' => $user_id, 'created_at' => current_time( 'mysql' ), 'is_auto' => 0 ), array( '%d', '%d', '%s', '%d', '%s', '%d' ) );
+		if ( false === $inserted ) {
+			return new WP_Error( 'relation_exists', 'این نسبت قبلاً ثبت شده یا ذخیره آن ناموفق بوده است.', array( 'status' => 409 ) );
+		}
+		return rest_ensure_response( array( 'ok' => true, 'id' => (int) $wpdb->insert_id, 'message' => 'نسبت خانوادگی ثبت شد.' ) );
+	}
+
+	public static function delete_family_relation( WP_REST_Request $request ) {
+		global $wpdb;
+		$id = absint( $request['id'] );
+		$table = $wpdb->prefix . 'vcm_family_relations';
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id=%d", $id ) );
+		if ( ! $row || ! self::member_can_manage_memorial( (int) $row->memorial_id, get_current_user_id() ) ) {
+			return new WP_Error( 'family_forbidden', 'اجازه حذف این نسبت را ندارید.', array( 'status' => 403 ) );
+		}
+		$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
+		return rest_ensure_response( array( 'ok' => true, 'message' => 'نسبت حذف شد.' ) );
+	}
+
+	private static function ticket_tables() {
+		global $wpdb;
+		return array( $wpdb->prefix . 'vcm_tickets', $wpdb->prefix . 'vcm_ticket_replies' );
+	}
+
+	public static function member_tickets( WP_REST_Request $request ) {
+		global $wpdb;
+		list( $tickets ) = self::ticket_tables();
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id,ticket_number,subject,department,priority,status,created_at,updated_at,user_unread FROM {$tickets} WHERE user_id=%d ORDER BY updated_at DESC", get_current_user_id() ), ARRAY_A );
+		return rest_ensure_response( array( 'ok' => true, 'items' => $rows ?: array() ) );
+	}
+
+	public static function create_member_ticket( WP_REST_Request $request ) {
+		global $wpdb;
+		list( $tickets, $replies ) = self::ticket_tables();
+		$subject = sanitize_text_field( (string) $request->get_param( 'subject' ) );
+		$message = sanitize_textarea_field( (string) $request->get_param( 'message' ) );
+		$settings = wp_parse_args( get_option( 'vcmst_settings', array() ), array( 'departments' => array( array( 'id' => 'support', 'name' => 'پشتیبانی عمومی' ) ), 'fields' => array() ) );
+		$department = sanitize_key( (string) $request->get_param( 'department' ) );
+		$valid_departments = array_column( (array) $settings['departments'], 'id' );
+		if ( ! $subject || ! $message ) { return new WP_Error( 'ticket_required', 'موضوع و شرح درخواست الزامی است.', array( 'status' => 400 ) ); }
+		if ( ! in_array( $department, $valid_departments, true ) ) { $department = $valid_departments[0] ?? 'support'; }
+		$priority = sanitize_key( (string) $request->get_param( 'priority' ) );
+		if ( ! in_array( $priority, array( 'low', 'normal', 'high', 'urgent' ), true ) ) { $priority = 'normal'; }
+		$now = current_time( 'mysql' );
+		$ok = $wpdb->insert( $tickets, array( 'user_id' => get_current_user_id(), 'subject' => $subject, 'department' => $department, 'priority' => $priority, 'status' => 'new', 'created_at' => $now, 'updated_at' => $now, 'admin_unread' => 1 ) );
+		if ( false === $ok ) { return new WP_Error( 'ticket_save_failed', 'ثبت تیکت انجام نشد.', array( 'status' => 500 ) ); }
+		$id = (int) $wpdb->insert_id;
+		$number = 'TKT-' . str_pad( (string) $id, 6, '0', STR_PAD_LEFT );
+		$wpdb->update( $tickets, array( 'ticket_number' => $number ), array( 'id' => $id ) );
+		$saved = $wpdb->insert( $replies, array( 'ticket_id' => $id, 'sender_id' => get_current_user_id(), 'sender_role' => 'user', 'message' => $message, 'attachment_url' => '', 'created_at' => $now ) );
+		if ( false === $saved ) { $wpdb->delete( $tickets, array( 'id' => $id ), array( '%d' ) ); return new WP_Error( 'ticket_message_failed', 'متن تیکت ذخیره نشد.', array( 'status' => 500 ) ); }
+		return new WP_REST_Response( array( 'ok' => true, 'id' => $id, 'ticket_number' => $number, 'message' => 'تیکت ثبت شد.' ), 201 );
+	}
+
+	private static function owned_ticket( $ticket_id ) {
+		global $wpdb;
+		list( $tickets ) = self::ticket_tables();
+		return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$tickets} WHERE id=%d AND user_id=%d", absint( $ticket_id ), get_current_user_id() ) );
+	}
+
+	public static function member_ticket_detail( WP_REST_Request $request ) {
+		global $wpdb;
+		$ticket = self::owned_ticket( $request['id'] );
+		if ( ! $ticket ) { return new WP_Error( 'ticket_not_found', 'تیکت پیدا نشد.', array( 'status' => 404 ) ); }
+		list( $tickets, $replies ) = self::ticket_tables();
+		$wpdb->update( $tickets, array( 'user_unread' => 0 ), array( 'id' => (int) $ticket->id ) );
+		$messages = $wpdb->get_results( $wpdb->prepare( "SELECT id,sender_role,message,attachment_url,created_at FROM {$replies} WHERE ticket_id=%d ORDER BY id ASC", (int) $ticket->id ), ARRAY_A );
+		return rest_ensure_response( array( 'ok' => true, 'ticket' => $ticket, 'messages' => $messages ?: array() ) );
+	}
+
+	public static function reply_member_ticket( WP_REST_Request $request ) {
+		global $wpdb;
+		$ticket = self::owned_ticket( $request['id'] );
+		$message = sanitize_textarea_field( (string) $request->get_param( 'message' ) );
+		if ( ! $ticket ) { return new WP_Error( 'ticket_not_found', 'تیکت پیدا نشد.', array( 'status' => 404 ) ); }
+		if ( 'closed' === $ticket->status ) { return new WP_Error( 'ticket_closed', 'این تیکت بسته شده است.', array( 'status' => 409 ) ); }
+		if ( '' === $message ) { return new WP_Error( 'message_required', 'متن پاسخ را وارد کنید.', array( 'status' => 400 ) ); }
+		list( $tickets, $replies ) = self::ticket_tables();
+		$ok = $wpdb->insert( $replies, array( 'ticket_id' => (int) $ticket->id, 'sender_id' => get_current_user_id(), 'sender_role' => 'user', 'message' => $message, 'attachment_url' => '', 'created_at' => current_time( 'mysql' ) ) );
+		if ( false === $ok ) { return new WP_Error( 'reply_failed', 'ارسال پاسخ ناموفق بود.', array( 'status' => 500 ) ); }
+		$wpdb->update( $tickets, array( 'status' => 'in_progress', 'updated_at' => current_time( 'mysql' ), 'admin_unread' => 1, 'user_unread' => 0 ), array( 'id' => (int) $ticket->id ) );
+		return rest_ensure_response( array( 'ok' => true, 'message' => 'پاسخ ارسال شد.' ) );
+	}
+
+	public static function toggle_member_ticket( WP_REST_Request $request ) {
+		global $wpdb;
+		$ticket = self::owned_ticket( $request['id'] );
+		if ( ! $ticket ) { return new WP_Error( 'ticket_not_found', 'تیکت پیدا نشد.', array( 'status' => 404 ) ); }
+		list( $tickets ) = self::ticket_tables();
+		$status = 'closed' === $ticket->status ? 'new' : 'closed';
+		$wpdb->update( $tickets, array( 'status' => $status, 'updated_at' => current_time( 'mysql' ), 'admin_unread' => 1 ), array( 'id' => (int) $ticket->id ) );
+		return rest_ensure_response( array( 'ok' => true, 'status' => $status ) );
 	}
 
 	/** Upload memorial portrait and gravestone images using the same WordPress media handlers as the VCM form. */
