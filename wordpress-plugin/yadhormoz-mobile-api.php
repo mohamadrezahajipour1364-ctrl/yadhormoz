@@ -555,6 +555,16 @@ final class YadHormoz_Mobile_API {
 		$valid_departments = array_column( (array) $settings['departments'], 'id' );
 		if ( ! $subject || ! $message ) { return new WP_Error( 'ticket_required', 'موضوع و شرح درخواست الزامی است.', array( 'status' => 400 ) ); }
 		if ( ! in_array( $department, $valid_departments, true ) ) { $department = $valid_departments[0] ?? 'support'; }
+		$custom_fields = (array) $request->get_param( 'custom_fields' );
+		foreach ( (array) $settings['fields'] as $field ) {
+			$field_id = sanitize_key( $field['id'] ?? '' );
+			$field_label = sanitize_text_field( $field['label'] ?? $field_id );
+			$value = isset( $custom_fields[$field_id] ) ? sanitize_text_field( (string) $custom_fields[$field_id] ) : '';
+			if ( ! empty( $field['required'] ) && '' === $value ) {
+				return new WP_Error( 'ticket_field_required', 'تکمیل فیلد «' . $field_label . '» الزامی است.', array( 'status' => 400 ) );
+			}
+			if ( '' !== $value ) { $message .= "\\n\\n" . $field_label . ': ' . $value; }
+		}
 		$priority = sanitize_key( (string) $request->get_param( 'priority' ) );
 		if ( ! in_array( $priority, array( 'low', 'normal', 'high', 'urgent' ), true ) ) { $priority = 'normal'; }
 		$now = current_time( 'mysql' );
