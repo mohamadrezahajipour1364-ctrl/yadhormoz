@@ -415,12 +415,20 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final hero = mapValue('hero');
+    final branding = mapValue('branding');
     final heroImage = hero['image']?.toString() ?? '';
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('یاد هرمز'),
+          title: Row(mainAxisSize: MainAxisSize.min, children: [
+            if ((branding['logo'] ?? '').toString().isNotEmpty)
+              Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: Image.network(
+                branding['logo'].toString(), width: 30, height: 30, fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              )),
+            Text((branding['name'] ?? 'یاد هرمز').toString()),
+          ]),
           actions: [
             IconButton(
               tooltip: 'حساب کاربری',
