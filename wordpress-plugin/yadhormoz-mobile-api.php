@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Yad Hormoz Mobile API
  * Description: REST API bridge for the native Yad Hormoz app, using the existing WordPress data and theme settings.
- * Version: 0.4.0
+ * Version: 0.5.0
  * Author: Yad Hormoz
  * Requires PHP: 7.4
  * Text Domain: yadhormoz-mobile-api
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class YadHormoz_Mobile_API {
-	const VERSION = '0.4.0';
+	const VERSION = '0.5.0';
 	const REST_NAMESPACE = 'yadhormoz-mobile/v1';
 
 	public static function init() {
@@ -42,6 +42,20 @@ final class YadHormoz_Mobile_API {
 				'callback' => array( __CLASS__, 'memorial_detail' ),
 				'permission_callback' => '__return_true',
 				'args' => array( 'id' => array( 'sanitize_callback' => 'absint' ) ),
+			)
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/memorial/(?P<id>\\d+)/fatiha',
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'add_fatiha' ), 'permission_callback' => '__return_true' )
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/memorial/(?P<id>\\d+)/notes',
+			array(
+				array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'public_memorial_notes' ), 'permission_callback' => '__return_true' ),
+				array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'create_public_memorial_note' ), 'permission_callback' => '__return_true' ),
 			)
 		);
 
@@ -375,6 +389,66 @@ final class YadHormoz_Mobile_API {
 			'memorial_titles' => array_values( array_map( 'sanitize_text_field', (array) $settings['memorial_titles'] ) ),
 			'fields' => $fields,
 		) );
+	}
+
+	public static function add_fatiha( WP_REST_Request $request ) {
+		$id = absint( $request['id'] );
+		if ( ! $id || ! in_array( get_post_type( $id ), array( 'vcm_memorial', 'vcmmp_person' ), true ) || 'publish' !== get_post_status( $id ) ) {
+			return new WP_Error( 'memorial_not_found', 'صفحه یادبود پیدا نشد.', array( 'status' => 404 ) );
+		}
+		$settings = get_option( 'vcmmp_settings', array() );
+		if ( isset( $settings['fatiha'] ) && ! $settings['fatiha'] ) {
+			return new WP_Error( 'fatiha_disabled', 'امکان ثبت فاتحه برای این صفحه فعال نیست.', array( 'status' => 403 ) );
+		}
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : 'unknown';
+		$key = 'yhm_fatiha_' . md5( $ip . '|' . $id );
+		if ( get_transient( $key ) ) {
+			return new WP_Error( 'fatiha_rate_limited', 'فاتحه شما قبلاً ثبت شده است؛ کمی بعد دوباره تلاش کنید.', array( 'status' => 429 ) );
+		}
+		set_transient( $key, 1, MINUTE_IN_SECONDS );
+		$count = absint( get_post_meta( $id, '_vcmmp_fatiha_count', true ) ) + 1;
+		update_post_meta( $id, '_vcmmp_fatiha_count', $count );
+		return rest_ensure_response( array( 'ok' => true, 'count' => $count, 'message' => 'فاتحه شما ثبت شد؛ سپاسگزاریم.' ) );
+	}
+
+	public static function public_memorial_notes( WP_REST_Request $request ) {
+		$id = absint( $request['id'] );
+		if ( ! $id || ! in_array( get_post_type( $id ), array( 'vcm_memorial', 'vcmmp_person' ), true ) || 'publish' !== get_post_status( $id ) ) {
+			return new WP_Error( 'memorial_not_found', 'صفحه یادبود پیدا نشد.', array( 'status' => 404 ) );
+		}
+		$settings = get_option( 'vcmmp_settings', array() );
+		if ( isset( $settings['notes'] ) && ! $settings['notes'] ) { return rest_ensure_response( array( 'ok' => true, 'items' => array() ) ); }
+		$posts = get_posts( array( 'post_type' => 'vcm_memorial_note', 'post_status' => 'publish', 'posts_per_page' => 30, 'meta_key' => '_vcmmp_memorial_id', 'meta_value' => $id, 'orderby' => 'date', 'order' => 'DESC' ) );
+		$items = array();
+		foreach ( $posts as $note ) {
+			$items[] = array( 'id' => (int) $note->ID, 'name' => get_the_title( $note ), 'body' => $note->post_content, 'relation' => (string) get_post_meta( $note->ID, '_vcmmp_relation', true ), 'reply' => (string) get_post_meta( $note->ID, '_vcmmp_owner_reply', true ), 'date' => get_post_time( DATE_W3C, true, $note ) );
+		}
+		return rest_ensure_response( array( 'ok' => true, 'items' => $items ) );
+	}
+
+	public static function create_public_memorial_note( WP_REST_Request $request ) {
+		$id = absint( $request['id'] );
+		if ( ! $id || ! in_array( get_post_type( $id ), array( 'vcm_memorial', 'vcmmp_person' ), true ) || 'publish' !== get_post_status( $id ) ) {
+			return new WP_Error( 'memorial_not_found', 'صفحه یادبود پیدا نشد.', array( 'status' => 404 ) );
+		}
+		$settings = get_option( 'vcmmp_settings', array() );
+		if ( isset( $settings['notes'] ) && ! $settings['notes'] ) { return new WP_Error( 'notes_disabled', 'ثبت دل‌نوشته برای این صفحه فعال نیست.', array( 'status' => 403 ) ); }
+		$name = is_user_logged_in() ? ( wp_get_current_user()->display_name ?: wp_get_current_user()->user_login ) : sanitize_text_field( (string) $request->get_param( 'name' ) );
+		$body = sanitize_textarea_field( (string) $request->get_param( 'body' ) );
+		$relation = sanitize_text_field( (string) $request->get_param( 'relation' ) );
+		if ( '' === $name || '' === $body ) { return new WP_Error( 'note_required', 'نام و متن دل‌نوشته الزامی است.', array( 'status' => 400 ) ); }
+		if ( ( function_exists( 'mb_strlen' ) ? mb_strlen( $name, 'UTF-8' ) : strlen( $name ) ) > 100 || ( function_exists( 'mb_strlen' ) ? mb_strlen( $relation, 'UTF-8' ) : strlen( $relation ) ) > 100 || ( function_exists( 'mb_strlen' ) ? mb_strlen( $body, 'UTF-8' ) : strlen( $body ) ) > 3000 ) {
+			return new WP_Error( 'note_too_long', 'طول یکی از فیلدها بیش از حد مجاز است.', array( 'status' => 422 ) );
+		}
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : 'unknown';
+		$key = 'yhm_note_' . md5( $ip . '|' . $id );
+		if ( get_transient( $key ) ) { return new WP_Error( 'note_rate_limited', 'لطفاً پیش از ثبت دل‌نوشته بعدی کمی صبر کنید.', array( 'status' => 429 ) ); }
+		set_transient( $key, 1, 2 * MINUTE_IN_SECONDS );
+		$note_id = wp_insert_post( array( 'post_type' => 'vcm_memorial_note', 'post_status' => 'publish', 'post_title' => $name, 'post_content' => $body, 'post_author' => get_current_user_id() ), true );
+		if ( is_wp_error( $note_id ) ) { return new WP_Error( 'note_save_failed', 'ثبت دل‌نوشته انجام نشد.', array( 'status' => 500 ) ); }
+		update_post_meta( $note_id, '_vcmmp_memorial_id', $id );
+		update_post_meta( $note_id, '_vcmmp_relation', $relation );
+		return new WP_REST_Response( array( 'ok' => true, 'message' => 'دل‌نوشته شما ثبت شد.' ), 201 );
 	}
 
 	/** Check whether a member owns or collaborates on a memorial. */
