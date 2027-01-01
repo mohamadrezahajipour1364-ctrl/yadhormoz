@@ -113,14 +113,26 @@ jobs:
       - name: اجرای آزمایش‌های برنامه
         run: flutter test
 
-      - name: ساخت فایل نصب آزمایشی APK
-        run: flutter build apk --debug --split-per-abi
+      - name: بهینه‌سازی تنظیمات ساخت اندروید
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("android/app/build.gradle.kts")
+          source = path.read_text(encoding="utf-8")
+          if "isMinifyEnabled = true" not in source:
+              source = source.replace("buildTypes {", "buildTypes {\n        release {\n            isMinifyEnabled = true\n            isShrinkResources = true\n            proguardFiles(getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\")\n        }")
+          path.write_text(source, encoding="utf-8")
+          Path("android/app/proguard-rules.pro").write_text("-keep class io.flutter.** { *; }\n", encoding="utf-8")
+          PY
 
-      - name: بارگذاری فایل‌های نصب آزمایشی
+      - name: ساخت APK کم‌حجم برای معماری‌های جداگانه
+        run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols
+
+      - name: بارگذاری فایل‌های نصب کم‌حجم
         uses: actions/upload-artifact@v4
         with:
-          name: yadhormoz-apk-debug
-          path: android-app/build/app/outputs/flutter-apk/app-*-debug.apk
+          name: yadhormoz-apk-release-optimized
+          path: android-app/build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
 
       - name: بارگذاری افزونه API وردپرس به‌صورت جداگانه
