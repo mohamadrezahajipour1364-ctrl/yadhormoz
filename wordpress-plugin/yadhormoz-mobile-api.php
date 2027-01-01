@@ -91,6 +91,16 @@ final class YadHormoz_Mobile_API {
 		);
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/member/profile',
+			array(
+				'methods' => WP_REST_Server::CREATABLE,
+				'callback' => array( __CLASS__, 'update_member_profile' ),
+				'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
+			)
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/member/memorial-form',
 			array(
 				'methods' => WP_REST_Server::READABLE,
@@ -447,6 +457,30 @@ final class YadHormoz_Mobile_API {
 			'phone' => (string) get_user_meta( $user->ID, 'vcm_phone', true ),
 			'avatar' => (string) get_avatar_url( $user->ID ),
 		);
+	}
+
+	/** Update the same profile fields exposed by the VCM member portal. */
+	public static function update_member_profile( WP_REST_Request $request ) {
+		$user = wp_get_current_user();
+		if ( ! $user->exists() || ! in_array( 'vcm_member', (array) $user->roles, true ) ) {
+			return new WP_Error( 'member_only', 'این بخش فقط برای اعضای آرامستان مجاز است.', array( 'status' => 403 ) );
+		}
+		$name = sanitize_text_field( (string) $request->get_param( 'display_name' ) );
+		$email = sanitize_email( (string) $request->get_param( 'email' ) );
+		$phone = sanitize_text_field( (string) $request->get_param( 'phone' ) );
+		if ( '' === $name || '' === $email || ! is_email( $email ) ) {
+			return new WP_Error( 'invalid_profile', 'نام نمایشی و ایمیل معتبر الزامی است.', array( 'status' => 400 ) );
+		}
+		$existing = get_user_by( 'email', $email );
+		if ( $existing && (int) $existing->ID !== (int) $user->ID ) {
+			return new WP_Error( 'email_exists', 'این ایمیل برای حساب دیگری ثبت شده است.', array( 'status' => 409 ) );
+		}
+		$updated = wp_update_user( array( 'ID' => $user->ID, 'display_name' => $name, 'user_email' => $email ) );
+		if ( is_wp_error( $updated ) ) {
+			return new WP_Error( 'profile_update_failed', 'ذخیره اطلاعات حساب انجام نشد.', array( 'status' => 500 ) );
+		}
+		update_user_meta( $user->ID, 'vcm_phone', $phone );
+		return rest_ensure_response( array( 'ok' => true, 'user' => self::member_payload( get_user_by( 'id', $user->ID ) ), 'message' => 'اطلاعات حساب ذخیره شد.' ) );
 	}
 
 	/** Read public homepage content and the same display settings used by the theme. */
