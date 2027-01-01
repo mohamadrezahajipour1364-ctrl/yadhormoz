@@ -83,7 +83,6 @@ final class YadHormoz_Mobile_API {
 			$category = get_category_by_slug( 'tablighat' );
 		}
 
-		$articles = self::category_posts( 'uncategorized', 0 ); // Replaced below with the normal latest-post query.
 		$articles_query = new WP_Query(
 			array(
 				'post_type'           => 'post',
