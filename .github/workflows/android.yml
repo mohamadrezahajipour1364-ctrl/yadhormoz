@@ -29,6 +29,17 @@ jobs:
       - name: Validate WordPress API PHP syntax
         run: php -l ../wordpress-plugin/yadhormoz-mobile-api.php
 
+      - name: Package WordPress API plugin for staging
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          source = Path("../wordpress-plugin/yadhormoz-mobile-api.php")
+          target = Path("../yadhormoz-mobile-api.zip")
+          with ZipFile(target, "w", ZIP_DEFLATED) as archive:
+              archive.write(source, "yadhormoz-mobile-api/yadhormoz-mobile-api.php")
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -72,6 +83,8 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: yadhormoz-debug-apks-split
-          path: android-app/build/app/outputs/flutter-apk/app-*-debug.apk
+          name: yadhormoz-build-bundle
+          path: |
+            android-app/build/app/outputs/flutter-apk/app-*-debug.apk
+            yadhormoz-mobile-api.zip
           if-no-files-found: error
