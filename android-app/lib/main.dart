@@ -630,6 +630,13 @@ class _HomePageState extends State<HomePage> {
                         searchResults(),
                         section(heading('memorials', 'جدیدترین متوفیان ثبت شده'), 'memorials'),
                         section(heading('people', 'چهره‌های ماندگار رامهرمز'), 'people'),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PersonSuggestionPage(token: authToken))),
+                          icon: const Icon(Icons.person_add_alt_1),
+                          label: const Text('معرفی چهره ماندگار جدید'),
+                          style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFF1C979), side: const BorderSide(color: gold)),
+                        ),
                         section(heading('announcements', 'جدیدترین اعلامیه‌ها'), 'announcements'),
                         section(heading('advertisements', 'تبلیغات'), 'advertisements'),
                         section(heading('articles', 'جدیدترین مقالات'), 'articles'),
@@ -794,6 +801,163 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
   );
 }
 
+
+class PersonSuggestionPage extends StatefulWidget {
+  const PersonSuggestionPage({super.key, this.token});
+  final String? token;
+  @override
+  State<PersonSuggestionPage> createState() => _PersonSuggestionPageState();
+}
+
+class _PersonSuggestionPageState extends State<PersonSuggestionPage> {
+  final name = TextEditingController();
+  final prefix = TextEditingController();
+  final source = TextEditingController();
+  final submitter = TextEditingController();
+  final contact = TextEditingController();
+  final Map<String, TextEditingController> fields = {};
+  late Future<Map<String, dynamic>> schemaRequest;
+  int? category;
+  bool permission = true;
+  bool sending = false;
+
+  @override
+  void initState() { super.initState(); schemaRequest = loadSchema(); }
+
+  Future<Map<String, dynamic>> loadSchema() async {
+    final response = await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/people/form')).timeout(const Duration(seconds: 20));
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
+      throw Exception(data is Map ? data['message'] ?? 'فرم معرفی دریافت نشد.' : 'فرم معرفی دریافت نشد.');
+    }
+    final result = Map<String, dynamic>.from(data);
+    for (final raw in (data['fields'] as List? ?? []).whereType<Map>()) {
+      final key = raw['key']?.toString() ?? '';
+      if (key.isNotEmpty) fields[key] = TextEditingController();
+    }
+    return result;
+  }
+
+  Future<void> submit(Map<String, dynamic> schema) async {
+    if (name.text.trim().isEmpty || category == null || !permission || (widget.token == null && submitter.text.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام، دسته‌بندی، نام معرفی‌کننده و تأیید صحت اطلاعات الزامی است.')));
+      return;
+    }
+    setState(() => sending = true);
+    try {
+      final headers = <String, String>{'Content-Type': 'application/json; charset=utf-8'};
+      if (widget.token != null && widget.token!.isNotEmpty) headers['Authorization'] = 'Bearer ${widget.token}';
+      final response = await http.post(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/people'),
+        headers: headers,
+        body: jsonEncode({
+          'person_name': name.text.trim(),
+          'person_category': category,
+          'title_prefix': prefix.text,
+          'custom_fields': fields.map((key, controller) => MapEntry(key, controller.text.trim())),
+          'person_source': source.text.trim(),
+          'submitter_name': submitter.text.trim(),
+          'submitter_contact': contact.text.trim(),
+          'person_permission': permission,
+          'website': '',
+        }),
+      ).timeout(const Duration(seconds: 30));
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) {
+        throw Exception(data is Map ? data['message'] ?? 'ثبت معرفی انجام نشد.' : 'ثبت معرفی انجام نشد.');
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(data['message']?.toString() ?? 'معرفی ثبت شد.')));
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    name.dispose(); prefix.dispose(); source.dispose(); submitter.dispose(); contact.dispose();
+    for (final controller in fields.values) { controller.dispose(); }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('معرفی چهره ماندگار')),
+      body: FutureBuilder<Map<String, dynamic>>(
+        future: schemaRequest,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+          if (snapshot.hasError || !snapshot.hasData) return Center(child: Text(snapshot.error?.toString() ?? 'فرم در دسترس نیست.'));
+          final schema = snapshot.data!;
+          final categories = (schema['categories'] as List? ?? []).whereType<Map>().toList();
+          final titles = (schema['memorial_titles'] as List? ?? []).map((e) => e.toString()).toList();
+          final configured = (schema['fields'] as List? ?? []).whereType<Map>().toList();
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            const Text('اطلاعات چهره', style: TextStyle(color: Color(0xFFF1C979), fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'نام و نام خانوادگی *', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            if (titles.isNotEmpty) DropdownButtonFormField<String>(
+              value: prefix.text.isEmpty ? '' : prefix.text,
+              decoration: const InputDecoration(labelText: 'عنوان', border: OutlineInputBorder()),
+              items: [const DropdownMenuItem(value: '', child: Text('بدون عنوان')), ...titles.map((v) => DropdownMenuItem(value: v, child: Text(v)))],
+              onChanged: (v) => prefix.text = v ?? '',
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<int>(
+              value: category,
+              decoration: const InputDecoration(labelText: 'دسته‌بندی چهره *', border: OutlineInputBorder()),
+              items: categories.map((item) => DropdownMenuItem(value: int.tryParse(item['id'].toString()), child: Text(item['name'].toString()))).toList(),
+              onChanged: (value) => setState(() => category = value),
+            ),
+            const SizedBox(height: 12),
+            ...configured.map((field) {
+              final key = field['key'].toString();
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: TextField(
+                  controller: fields[key],
+                  maxLines: field['type'] == 'textarea' ? 4 : 1,
+                  keyboardType: field['type'] == 'number' ? TextInputType.number : TextInputType.text,
+                  decoration: InputDecoration(labelText: '${field['label']}${field['required'] == true ? ' *' : ''}', border: const OutlineInputBorder()),
+                ),
+              );
+            }),
+            const SizedBox(height: 6),
+            TextField(controller: source, decoration: const InputDecoration(labelText: 'منبع یا مستندات اطلاعات (اختیاری)', border: OutlineInputBorder())),
+            if (widget.token == null) ...[
+              const SizedBox(height: 10),
+              TextField(controller: submitter, decoration: const InputDecoration(labelText: 'نام معرفی‌کننده *', border: OutlineInputBorder())),
+            ],
+            const SizedBox(height: 10),
+            TextField(controller: contact, decoration: const InputDecoration(labelText: 'راه ارتباطی (اختیاری)', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            CheckboxListTile(
+              value: permission,
+              onChanged: (value) => setState(() => permission = value ?? false),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('تأیید می‌کنم اطلاعات واردشده صحیح است و اجازه انتشار آن را دارم.'),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: sending ? null : () => submit(schema),
+              icon: sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send),
+              label: const Text('ارسال برای بررسی مدیریت'),
+            ),
+            const SizedBox(height: 8),
+            const Text('معرفی پس از بررسی و تأیید مدیریت در بخش چهره‌های ماندگار نمایش داده می‌شود.', style: TextStyle(color: Colors.white60, height: 1.6)),
+          ]);
+        },
+      ),
+    ),
+  );
+}
 
 class MemberMemorialsPage extends StatefulWidget {
   const MemberMemorialsPage({super.key, required this.token});
