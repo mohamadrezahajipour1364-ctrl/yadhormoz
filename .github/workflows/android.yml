@@ -91,17 +91,40 @@ jobs:
           PY
           yes | sdkmanager "platforms;android-36"
 
-      - name: تنظیم نام برنامه روی گوشی
+      - name: تنظیم نام برنامه و مجوز اینترنت
         run: |
           python - <<'PY'
           from pathlib import Path
           import re
+
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           source = manifest.read_text(encoding="utf-8")
-          source, count = re.subn(r'android:label="[^"]+"', 'android:label="یاد هرمز"', source, count=1)
+
+          source, count = re.subn(
+              r'android:label="[^"]+"',
+              'android:label="یاد هرمز"',
+              source,
+              count=1
+          )
           if count != 1:
               raise SystemExit("Android application label was not found")
+
+          internet_permission = '    <uses-permission android:name="android.permission.INTERNET" />'
+          if "android.permission.INTERNET" not in source:
+              source, count = re.subn(
+                  r'(<application\\b)',
+                  internet_permission + r'\\n\\1',
+                  source,
+                  count=1
+              )
+              if count != 1:
+                  raise SystemExit("Could not insert INTERNET permission into AndroidManifest.xml")
+
+          if "android.permission.INTERNET" not in source:
+              raise SystemExit("INTERNET permission is missing from AndroidManifest.xml")
+
           manifest.write_text(source, encoding="utf-8")
+          print("Android app label configured and INTERNET permission verified.")
           PY
 
       - name: نصب کتابخانه‌های موردنیاز
