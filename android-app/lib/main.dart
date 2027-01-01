@@ -668,7 +668,8 @@ class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
             padding: const EdgeInsets.all(14), itemCount: items.length,
             itemBuilder: (context, index) {
               final item = items[index];
-              final status = item['status'] == 'publish' ? 'منتشرشده' : (item['status'] == 'pending' ? 'در انتظار بررسی' : 'پیش‌نویس');
+              final payment = item['payment_status']?.toString() ?? '';
+              final status = item['status'] == 'publish' ? 'منتشرشده' : (payment == 'unpaid' ? 'در انتظار پرداخت' : (payment == 'review' ? 'در انتظار تأیید پرداخت' : (item['status'] == 'pending' ? 'در انتظار بررسی' : 'پیش‌نویس')));
               return Card(color: const Color(0xFF151410), child: ListTile(
                 leading: const Icon(Icons.favorite_outline, color: Color(0xFFC9953F)),
                 title: Text(item['title']?.toString() ?? ''),
