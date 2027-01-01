@@ -160,7 +160,6 @@ class _HomePageState extends State<HomePage> {
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberPeoplePage(token: authToken ?? ''))); }, child: const Text('معرفی‌های چهره من')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAnnouncementsPage(token: authToken ?? ''))); }, child: const Text('اعلامیه‌های من')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => FamilyRelationsPage(token: authToken ?? ''))); }, child: const Text('نسبت‌های خانوادگی')),
-          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => CollaborationRequestsPage(token: authToken ?? ''))); }, child: const Text('درخواست‌های همکاری')),
           TextButton(onPressed: () { Navigator.pop(ctx); logout(); }, child: const Text('خروج از حساب')),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
         ],
@@ -728,24 +727,6 @@ class _HomePageState extends State<HomePage> {
                   } else if (label.contains('نسبت خانوادگی')) {
                     if (authToken == null) { showAccountDialog(); }
                     else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => FamilyRelationsPage(token: authToken!))); }
-                  } else if (label.contains('همکاری')) {
-                    if (authToken == null) { showAccountDialog(); }
-                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => CollaborationRequestsPage(token: authToken!))); }
-                  } else if (label.contains('جستجو')) {
-                    showSearchDialog();
-                  } else if (label.contains('پنل') || label.contains('حساب کاربری')) {
-                    showAccountDialog();
-                  } else if ((objectType == 'page' || objectType == 'post') && objectId > 0) {
-                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ContentDetailPage(id: objectId)));
-                  } else if ((objectType == 'vcm_memorial' || objectType == 'vcmmp_person') && objectId > 0) {
-                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialDetailPage(id: objectId, token: authToken)));
-                  } else if (objectType == 'vcm_memorial' && objectId == 0) {
-                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'memorials', title: entry['title']?.toString() ?? 'صفحات یادبود')));
-                  } else if (objectType == 'vcmmp_person' && objectId == 0) {
-                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'people', title: entry['title']?.toString() ?? 'چهره‌های ماندگار')));
-                  } else {
-                    openUrl(entry['url']?.toString() ?? '');
-                  }
                 },
               )),
               const Divider(color: Color(0xFF4A3A22)),
@@ -986,6 +967,53 @@ class _ContentDetailPageState extends State<ContentDetailPage> {
   );
 }
 
+class MemorialAudioSection extends StatefulWidget {
+  const MemorialAudioSection({super.key, required this.files});
+  final List<Map<String, dynamic>> files;
+  @override
+  State<MemorialAudioSection> createState() => _MemorialAudioSectionState();
+}
+class _MemorialAudioSectionState extends State<MemorialAudioSection> {
+  final AudioPlayer player = AudioPlayer();
+  String? selectedUrl;
+  String? selectedCategory;
+  bool playing = false;
+  @override
+  void dispose() { player.dispose(); super.dispose(); }
+  Future<void> play(String url) async {
+    if (url.isEmpty) return;
+    try {
+      if (selectedUrl == url && playing) { await player.pause(); if (mounted) setState(() => playing = false); return; }
+      if (selectedUrl != url) { await player.stop(); await player.setSourceUrl(url); selectedUrl = url; }
+      await player.resume();
+      if (mounted) setState(() => playing = true);
+    } catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('پخش فایل صوتی انجام نشد.'))); }
+  }
+  @override
+  Widget build(BuildContext context) {
+    final quran = widget.files.where((f) => (f['category'] ?? 'quran') != 'music').toList();
+    final music = widget.files.where((f) => f['category'] == 'music').toList();
+    Widget section(String title, List<Map<String,dynamic>> files, String category) {
+      if (files.isEmpty) return const SizedBox.shrink();
+      final url = files.any((f) => f['url']?.toString() == selectedUrl && selectedCategory == category)
+          ? selectedUrl! : files.first['url']?.toString() ?? '';
+      final active = selectedCategory == category && playing;
+      return Card(color: const Color(0xFF151410), child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(title, style: const TextStyle(color: Color(0xFFF1C979), fontSize: 17, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          value: url, decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
+          items: files.map((f) => DropdownMenuItem<String>(value: f['url']?.toString() ?? '', child: Text(f['title']?.toString() ?? 'فایل صوتی', overflow: TextOverflow.ellipsis))).toList(),
+          onChanged: (v) { if (v == null) return; setState(() { selectedUrl = v; selectedCategory = category; playing = false; }); play(v); },
+        ),
+        Align(alignment: Alignment.center, child: IconButton.filled(onPressed: () { setState(() { selectedUrl = url; selectedCategory = category; }); play(url); }, icon: Icon(active ? Icons.pause : Icons.play_arrow))),
+      ])));
+    }
+    if (quran.isEmpty && music.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [section('قرآن و ادعیه', quran, 'quran'), section('موسیقی', music, 'music')]);
+  }
+}
+
 class MemorialDetailPage extends StatefulWidget {
   const MemorialDetailPage({super.key, required this.id, this.token});
   final int id;
@@ -1026,28 +1054,6 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
     final uri = Uri.https('wa.me', '/', {'text': message});
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
-
-  Future<void> requestCollaboration() async {
-    if (widget.token == null || widget.token!.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('برای درخواست همکاری ابتدا وارد حساب شوید.')));
-      return;
-    }
-    try {
-      final response = await http.post(
-        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/collaboration-requests'),
-        headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json'},
-        body: jsonEncode({'memorial_id': widget.id}),
-      );
-      final data = jsonDecode(utf8.decode(response.bodyBytes));
-      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) {
-        throw Exception(data is Map ? data['message'] ?? 'ارسال درخواست انجام نشد.' : 'ارسال درخواست انجام نشد.');
-      }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(data['message']?.toString() ?? 'درخواست همکاری ارسال شد.')));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
-    }
-  }
-
   Future<void> giveFatiha() async {
     try {
       final response = await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/memorial/${widget.id}/fatiha'));
@@ -1136,9 +1142,11 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(label, style: const TextStyle(color: Color(0xFFF1C979), fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
-      ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.network(
-        url, width: double.infinity, height: 230, fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => const SizedBox(height: 80, child: Center(child: Icon(Icons.broken_image_outlined))),
+      ClipRRect(borderRadius: BorderRadius.circular(14), child: Container(
+        width: double.infinity, constraints: const BoxConstraints(maxHeight: 420),
+        color: const Color(0xFF11110F), padding: const EdgeInsets.all(8),
+        child: Image.network(url, width: double.infinity, fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => const SizedBox(height: 80, child: Center(child: Icon(Icons.broken_image_outlined)))),
       )),
       const SizedBox(height: 16),
     ]);
@@ -1166,6 +1174,7 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
           final fieldLabels = data['field_labels'] is Map ? Map<String, dynamic>.from(data['field_labels']) : <String, dynamic>{};
           final notes = data['notes'] is List ? (data['notes'] as List).whereType<Map>().toList() : <Map>[];
           final familyRelations = data['family_relations'] is List ? (data['family_relations'] as List).whereType<Map>().toList() : <Map>[];
+          final audioFiles = data['audio'] is List ? (data['audio'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];
           final lat = double.tryParse(data['burial_lat']?.toString() ?? '');
           final lng = double.tryParse(data['burial_lng']?.toString() ?? '');
           return ListView(padding: const EdgeInsets.all(16), children: [
@@ -1174,6 +1183,7 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
             const SizedBox(height: 18),
             photo(data['portrait']?.toString(), 'تصویر متوفی'),
             photo(data['gravestone']?.toString(), 'تصویر سنگ مزار'),
+            if (audioFiles.isNotEmpty) MemorialAudioSection(files: audioFiles),
             if (fields.isNotEmpty) Card(color: const Color(0xFF151410), child: Padding(
               padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('مشخصات', style: TextStyle(color: Color(0xFFF1C979), fontSize: 18, fontWeight: FontWeight.bold)),
@@ -1203,8 +1213,6 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
             FilledButton.icon(onPressed: giveFatiha, icon: const Icon(Icons.volunteer_activism), label: const Text('قرائت فاتحه')),
             const SizedBox(height: 8),
             OutlinedButton.icon(onPressed: writeNote, icon: const Icon(Icons.edit_note), label: const Text('ثبت دل‌نوشته')),
-            if (widget.token != null && data['can_request_collaboration'] == true)
-              OutlinedButton.icon(onPressed: requestCollaboration, icon: const Icon(Icons.group_add_outlined), label: const Text('درخواست همکاری در این صفحه')),
             if (notes.isNotEmpty) ...[
               const Padding(padding: EdgeInsets.only(top: 18, bottom: 8), child: Text('دل‌نوشته‌ها', style: TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold))),
               ...notes.map((n) => Card(color: const Color(0xFF151410), child: Padding(
@@ -2576,229 +2584,4 @@ class _MemberAdsPageState extends State<MemberAdsPage> {
           )),
     ),
   );
-}
-
-class CollaborationRequestsPage extends StatefulWidget {
-  const CollaborationRequestsPage({super.key, required this.token});
-  final String token;
-  @override
-  State<CollaborationRequestsPage> createState() => _CollaborationRequestsPageState();
-}
-
-class _CollaborationRequestsPageState extends State<CollaborationRequestsPage> {
-  bool loading = true;
-  String error = '';
-  List<Map<String, dynamic>> incoming = [];
-  List<Map<String, dynamic>> outgoing = [];
-
-  @override
-  void initState() { super.initState(); load(); }
-
-  Future<void> load() async {
-    setState(() { loading = true; error = ''; });
-    try {
-      final response = await http.get(
-        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/collaboration-requests'),
-        headers: {'Authorization': 'Bearer ${widget.token}'},
-      );
-      final data = jsonDecode(utf8.decode(response.bodyBytes));
-      if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
-        throw Exception(data is Map ? data['message'] ?? 'دریافت درخواست‌ها ناموفق بود.' : 'دریافت درخواست‌ها ناموفق بود.');
-      }
-      incoming = (data['incoming'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-      outgoing = (data['outgoing'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-    } catch (e) {
-      error = e.toString().replaceFirst('Exception: ', '');
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
-  }
-
-  Future<void> review(Map<String, dynamic> item, String decision) async {
-    try {
-      final response = await http.post(
-        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/collaboration-requests/${item['id']}/review'),
-        headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json'},
-        body: jsonEncode({'decision': decision}),
-      );
-      final data = jsonDecode(utf8.decode(response.bodyBytes));
-      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) {
-        throw Exception(data is Map ? data['message'] ?? 'ثبت تصمیم انجام نشد.' : 'ثبت تصمیم انجام نشد.');
-      }
-      await load();
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
-    }
-  }
-
-  String statusText(String status) => switch (status) {
-    'pending' => 'در انتظار بررسی',
-    'approved' => 'تأیید شده',
-    'rejected' => 'رد شده',
-    _ => status,
-  };
-
-  @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('درخواست‌های همکاری'), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))]),
-      body: loading ? const Center(child: CircularProgressIndicator()) : error.isNotEmpty
-        ? Center(child: Text(error))
-        : RefreshIndicator(
-            onRefresh: load,
-            child: ListView(padding: const EdgeInsets.all(14), children: [
-              const Text('درخواست‌های دریافتی', style: TextStyle(color: Color(0xFFF1C979), fontSize: 18, fontWeight: FontWeight.bold)),
-              if (incoming.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('درخواستی برای صفحات شما وجود ندارد.')),
-              ...incoming.map((item) => Card(child: ListTile(
-                title: Text(item['memorial_title']?.toString() ?? ''),
-                subtitle: Text('درخواست‌کننده: ${item['requester_name'] ?? ''} • ${statusText(item['status']?.toString() ?? '')}'),
-                isThreeLine: true,
-                trailing: item['status'] == 'pending'
-                  ? Wrap(children: [
-                      IconButton(tooltip: 'تأیید', onPressed: () => review(item, 'approved'), icon: const Icon(Icons.check_circle_outline, color: Colors.green)),
-                      IconButton(tooltip: 'رد', onPressed: () => review(item, 'rejected'), icon: const Icon(Icons.cancel_outlined, color: Colors.redAccent)),
-                    ])
-                  : null,
-              ))),
-              const Divider(height: 30),
-              const Text('درخواست‌های ارسالی من', style: TextStyle(color: Color(0xFFF1C979), fontSize: 18, fontWeight: FontWeight.bold)),
-              if (outgoing.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('درخواستی ارسال نکرده‌اید.')),
-              ...outgoing.map((item) => Card(child: ListTile(
-                title: Text(item['memorial_title']?.toString() ?? ''),
-                subtitle: Text(statusText(item['status']?.toString() ?? '')),
-                trailing: const Icon(Icons.group_outlined, color: Color(0xFFC9953F)),
-              ))),
-            ]),
-          ),
-    ),
-  );
-}
-
-class FamilyRelationsPage extends StatefulWidget {
-  final String token;
-  const FamilyRelationsPage({super.key,required this.token});
-  @override State<FamilyRelationsPage> createState()=>_FamilyRelationsPageState();
-}
-class _FamilyRelationsPageState extends State<FamilyRelationsPage>{
-  List<Map<String,dynamic>> memorials=[]; int? selected; List<Map<String,dynamic>> relations=[]; bool loading=true; String error='';
-  @override void initState(){super.initState();load();}
-  Future<void> load() async {try{final r=await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-memorials'),headers:{'Authorization':'Bearer ${widget.token}'});final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode!=200||d is! Map)throw Exception('دریافت صفحات ناموفق بود');memorials=(d['items'] as List? ?? d['memorials'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e)).toList();if(memorials.isNotEmpty){selected??=int.tryParse(memorials.first['id'].toString());await loadRelations();}}catch(e){error=e.toString();}finally{if(mounted)setState(()=>loading=false);}}
-  Future<void> loadRelations() async {if(selected==null)return;final r=await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-relations?memorial_id=$selected'),headers:{'Authorization':'Bearer ${widget.token}'});final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode==200&&d is Map&&d['ok']==true){relations=(d['items'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e)).toList();if(mounted)setState((){});}}
-  Future<void> add() async {
-    if (selected == null) return;
-    final term = TextEditingController();
-    final relation = TextEditingController();
-    List<Map<String, dynamic>> results = [];
-    Map<String, dynamic>? chosen;
-    List<String> reciprocalOptions = [];
-    String? reciprocal;
-    bool searching = false;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, refresh) => AlertDialog(
-          title: const Text('ثبت نسبت خانوادگی'),
-          content: SizedBox(
-            width: 420,
-            child: SingleChildScrollView(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                TextField(controller: term, decoration: const InputDecoration(labelText: 'نام یا نام خانوادگی متوفی')),
-                const SizedBox(height: 8),
-                Align(alignment: Alignment.centerLeft, child: FilledButton.tonal(
-                  onPressed: searching ? null : () async {
-                    if (term.text.trim().length < 2) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('حداقل دو حرف وارد کنید.')));
-                      return;
-                    }
-                    refresh(() { searching = true; results = []; chosen = null; });
-                    try {
-                      final uri = Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-search')
-                        .replace(queryParameters: {'memorial_id': selected.toString(), 'term': term.text.trim()});
-                      final response = await http.get(uri, headers: {'Authorization': 'Bearer ${widget.token}'});
-                      final data = jsonDecode(utf8.decode(response.bodyBytes));
-                      if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
-                        throw Exception(data is Map ? data['message'] ?? 'جست‌وجو ناموفق بود.' : 'جست‌وجو ناموفق بود.');
-                      }
-                      refresh(() => results = (data['items'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList());
-                    } catch (e) {
-                      if (ctx.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
-                    } finally {
-                      if (ctx.mounted) refresh(() => searching = false);
-                    }
-                  },
-                  child: searching ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('جست‌وجو'),
-                )),
-                if (results.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  const Align(alignment: Alignment.centerRight, child: Text('یکی از نتایج را انتخاب کنید:')),
-                  ...results.map((item) => RadioListTile<int>(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    value: int.tryParse(item['id'].toString()) ?? -1,
-                    groupValue: int.tryParse(chosen?['id']?.toString() ?? ''),
-                    onChanged: (_) => refresh(() { chosen = item; reciprocalOptions = []; reciprocal = null; }),
-                    title: Text(item['title']?.toString() ?? ''),
-                  )),
-                ] else if (!searching && term.text.trim().length >= 2)
-                  const Text('نتیجه‌ای برای این جست‌وجو پیدا نشد.'),
-                const SizedBox(height: 8),
-                TextField(controller: relation, onChanged: (_) => refresh(() { reciprocalOptions = []; reciprocal = null; }), decoration: const InputDecoration(labelText: 'نسبت متوفی انتخاب‌شده با صفحه شما')),
-                const SizedBox(height: 6),
-                Align(alignment: Alignment.centerLeft, child: TextButton.icon(
-                  onPressed: chosen == null || relation.text.trim().isEmpty ? null : () async {
-                    try {
-                      final uri = Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-preview')
-                        .replace(queryParameters: {'memorial_id': selected.toString(), 'related_id': chosen!['id'].toString(), 'relationship': relation.text.trim()});
-                      final response = await http.get(uri, headers: {'Authorization': 'Bearer ${widget.token}'});
-                      final data = jsonDecode(utf8.decode(response.bodyBytes));
-                      if (response.statusCode != 200 || data is! Map || data['ok'] != true) throw Exception(data is Map ? data['message'] ?? 'پیش‌نمایش نسبت انجام نشد.' : 'پیش‌نمایش نسبت انجام نشد.');
-                      refresh(() {
-                        reciprocalOptions = (data['options'] as List? ?? []).map((e) => e.toString()).toList();
-                        reciprocal = reciprocalOptions.isNotEmpty ? reciprocalOptions.first : null;
-                      });
-                    } catch (e) {
-                      if (ctx.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
-                    }
-                  },
-                  icon: const Icon(Icons.swap_horiz),
-                  label: const Text('بررسی نسبت معکوس'),
-                )),
-                if (reciprocalOptions.isNotEmpty) DropdownButtonFormField<String>(
-                  value: reciprocal,
-                  decoration: const InputDecoration(labelText: 'نسبت معکوس (اختیاری)'),
-                  items: reciprocalOptions.map((option) => DropdownMenuItem(value: option, child: Text(option))).toList(),
-                  onChanged: (value) => refresh(() => reciprocal = value),
-                ),
-              ]),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
-            FilledButton(
-              onPressed: chosen == null || relation.text.trim().isEmpty ? null : () async {
-                try {
-                  final response = await http.post(
-                    Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-relations'),
-                    headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json'},
-                    body: jsonEncode({'memorial_id': selected, 'related_memorial_id': chosen!['id'], 'relationship': relation.text.trim(), 'reciprocal_relationship': reciprocal ?? ''}),
-                  );
-                  final data = jsonDecode(utf8.decode(response.bodyBytes));
-                  if (response.statusCode >= 300 || data is! Map || data['ok'] != true) {
-                    throw Exception(data is Map ? data['message'] ?? 'ثبت نسبت انجام نشد.' : 'ثبت نسبت انجام نشد.');
-                  }
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  await loadRelations();
-                } catch (e) {
-                  if (ctx.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
-                }
-              },
-              child: const Text('ثبت نسبت'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('نسبت‌های خانوادگی')),floatingActionButton:FloatingActionButton.extended(onPressed:add,icon:const Icon(Icons.add),label:const Text('ثبت نسبت')),body:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?Center(child:Text(error)):Column(children:[Padding(padding:const EdgeInsets.all(12),child:DropdownButton<int>(isExpanded:true,value:selected,items:memorials.map((m)=>DropdownMenuItem(value:int.tryParse(m['id'].toString()),child:Text(m['title']?.toString()??''))).toList(),onChanged:(v)async{setState(()=>selected=v);await loadRelations();})),Expanded(child:relations.isEmpty?const Center(child:Text('نسبتی ثبت نشده است.')):ListView.builder(itemCount:relations.length,itemBuilder:(ctx,i){final x=relations[i];return ListTile(title:Text(x['title']?.toString()??''),subtitle:Text('${x['relationship']?.toString()??''}${x['is_auto']==true?' • نسبت معکوس خودکار':''}'),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{final r=await http.delete(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-relations/${x['id']}'),headers:{'Authorization':'Bearer ${widget.token}'});if(r.statusCode<300)await loadRelations();}));}))]));
 }
