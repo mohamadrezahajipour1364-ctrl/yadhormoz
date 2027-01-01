@@ -522,6 +522,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final hero = mapValue('hero');
     final branding = mapValue('branding');
+    final searchSection = mapValue('search');
     final heroImage = hero['image']?.toString() ?? '';
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -622,7 +623,14 @@ class _HomePageState extends State<HomePage> {
                                 textAlign: TextAlign.center, style: const TextStyle(height: 1.7)),
                             ]),
                           ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 20),
+                        Text(searchSection['title']?.toString() ?? 'جستجوی متوفیان',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Color(0xFFF1C979), fontSize: 20, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 5),
+                        Text(searchSection['text']?.toString() ?? 'برای یافتن صفحه یادبود، مشخصات موردنظر را وارد کنید',
+                          textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, height: 1.6)),
+                        const SizedBox(height: 12),
                         OutlinedButton.icon(
                           onPressed: showSearchDialog,
                           icon: const Icon(Icons.search),
