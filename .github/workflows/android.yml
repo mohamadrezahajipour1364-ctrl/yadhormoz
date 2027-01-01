@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    name: ساخت APK و بسته افزونه
+    name: ساخت APK آزمایشی
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -91,23 +91,6 @@ jobs:
           PY
           yes | sdkmanager "platforms;android-36"
 
-      - name: بازیابی وابستگی‌های پروژه
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          path = Path("pubspec.yaml")
-          source = path.read_text(encoding="utf-8")
-          if "  image_picker:" not in source:
-              source = source.replace("  flutter_secure_storage: ^11.2.0", "  flutter_secure_storage: ^11.2.0\n  image_picker: ^1.1.2")
-          if "  audioplayers:" not in source:
-              source = source.replace("  image_picker: ^1.1.2", "  image_picker: ^1.1.2\n  audioplayers: ^6.1.0")
-          if "  file_picker:" not in source:
-              source = source.replace("  audioplayers: ^6.1.0", "  audioplayers: ^6.1.0\n  file_picker: ^13.6.3")
-          if "  flutter_map:" not in source:
-              source = source.replace("  file_picker: ^8.1.7", "  file_picker: ^8.1.7\n  flutter_map: ^8.1.1\n  latlong2: ^0.9.1")
-          path.write_text(source, encoding="utf-8")
-          PY
-
       - name: تنظیم نام برنامه روی گوشی
         run: |
           python - <<'PY'
@@ -133,11 +116,16 @@ jobs:
       - name: ساخت فایل نصب آزمایشی APK
         run: flutter build apk --debug --split-per-abi
 
-      - name: بارگذاری فایل نصب و بسته افزونه
+      - name: بارگذاری فایل‌های نصب آزمایشی
         uses: actions/upload-artifact@v4
         with:
-          name: yadhormoz-build-bundle
-          path: |
-            android-app/build/app/outputs/flutter-apk/app-*-debug.apk
-            yadhormoz-mobile-api.zip
+          name: yadhormoz-apk-debug
+          path: android-app/build/app/outputs/flutter-apk/app-*-debug.apk
+          if-no-files-found: error
+
+      - name: بارگذاری افزونه API وردپرس به‌صورت جداگانه
+        uses: actions/upload-artifact@v4
+        with:
+          name: yadhormoz-wordpress-api
+          path: yadhormoz-mobile-api.zip
           if-no-files-found: error
