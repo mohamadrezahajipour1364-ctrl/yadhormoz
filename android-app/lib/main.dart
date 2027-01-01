@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 void main() => runApp(const YadHormozApp());
@@ -45,6 +46,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   static const siteUrl = 'https://yadhormoz.ir';
   static const gold = Color(0xFFC9953F);
+  static const secureStorage = FlutterSecureStorage();
   bool loading = true;
   String error = '';
   Map<String, dynamic> home = {};
@@ -60,8 +62,28 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     loadHome();
+    restoreSession();
   }
 
+
+  Future<void> restoreSession() async {
+    try {
+      final saved = await secureStorage.read(key: 'yhm_mobile_token');
+      if (saved == null || saved.isEmpty) return;
+      final response = await http.get(
+        Uri.parse('$siteUrl/wp-json/yadhormoz-mobile/v1/auth/me'),
+        headers: {'Authorization': 'Bearer $saved'},
+      ).timeout(const Duration(seconds: 15));
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode == 200 && data is Map && data['ok'] == true && data['user'] is Map) {
+        if (mounted) setState(() { authToken = saved; account = Map<String, dynamic>.from(data['user']); });
+      } else {
+        await secureStorage.delete(key: 'yhm_mobile_token');
+      }
+    } catch (_) {
+      // Keep the encrypted token if the server is temporarily unreachable.
+    }
+  }
 
   Future<void> authenticate({required bool register, required String login,
     required String password, String name = '', String email = ''}) async {
@@ -85,6 +107,7 @@ class _HomePageState extends State<HomePage> {
         authToken = data['token']?.toString();
         account = data['user'] is Map ? Map<String, dynamic>.from(data['user']) : null;
       });
+      if (authToken != null) await secureStorage.write(key: 'yhm_mobile_token', value: authToken);
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
@@ -102,6 +125,7 @@ class _HomePageState extends State<HomePage> {
           headers: {'Authorization': 'Bearer $token'});
       } catch (_) {}
     }
+    await secureStorage.delete(key: 'yhm_mobile_token');
     if (mounted) setState(() { authToken = null; account = null; });
   }
 
