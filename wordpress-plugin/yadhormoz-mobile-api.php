@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Yad Hormoz Mobile API
  * Description: REST API bridge for the native Yad Hormoz app, using the existing WordPress data and theme settings.
- * Version: 0.7.0
+ * Version: 0.7.1
  * Author: Yad Hormoz
  * Requires PHP: 7.4
  * Text Domain: yadhormoz-mobile-api
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class YadHormoz_Mobile_API {
-	const VERSION = '0.7.0';
+	const VERSION = '0.7.1';
 	const REST_NAMESPACE = 'yadhormoz-mobile/v1';
 
 	public static function init() {
