@@ -123,27 +123,6 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Align file_picker Android compile SDK
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import re
-          cache = Path.home() / ".pub-cache" / "hosted" / "pub.dev"
-          candidates = list(cache.glob("file_picker-*/android/build.gradle")) + list(cache.glob("file_picker-*/android/build.gradle.kts"))
-          if not candidates:
-              raise SystemExit("file_picker Android Gradle file was not found in the pub cache")
-          changed = False
-          for path in candidates:
-              source = path.read_text(encoding="utf-8")
-              updated, count = re.subn(r'(compileSdkVersion\s+|compileSdk\s*=\s*)34\b', r'\g<1>36', source)
-              if count:
-                  path.write_text(updated, encoding="utf-8")
-                  changed = True
-                  print(f"Updated {path} to compile against Android API 36")
-          if not changed:
-              raise SystemExit("Could not find file_picker compileSdk 34 declaration to update")
-          PY
-
       - name: Analyze Flutter source
         run: flutter analyze --no-fatal-infos lib test
 
