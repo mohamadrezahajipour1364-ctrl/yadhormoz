@@ -1471,6 +1471,30 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
         ? await http.post(uri, headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json; charset=utf-8'}, body: jsonEncode(body))
         : await http.put(uri, headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json; charset=utf-8'}, body: jsonEncode(body));
       final d = jsonDecode(utf8.decode(r.bodyBytes));
+      if (r.statusCode == 409 && d is Map && d['data'] is Map && d['data']['duplicate'] == 1) {
+        final duplicate = Map<String, dynamic>.from(d['data']);
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('احتمال ثبت تکراری'),
+            content: Text('صفحه «${duplicate['title'] ?? ''}» با مشخصات مشابه پیدا شد. برای جلوگیری از ایجاد صفحه تکراری، ابتدا آن را بررسی کنید.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialDetailPage(
+                    id: int.tryParse(duplicate['memorial_id'].toString()) ?? 0,
+                    token: widget.token,
+                  )));
+                },
+                child: Text(duplicate['can_request'] == true ? 'مشاهده و درخواست همکاری' : 'مشاهده صفحه'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
       if (r.statusCode >= 300 || d is! Map || d['ok'] != true) throw Exception(d is Map ? d['message'] : 'ثبت انجام نشد');
       if (portraitImage != null || gravestoneImage != null) { await uploadImages(int.parse(d['id'].toString())); }
       if (mounted && d['requires_payment'] == true && (d['checkout_url']?.toString() ?? '').isNotEmpty) {
