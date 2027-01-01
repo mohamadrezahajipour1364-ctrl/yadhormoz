@@ -578,7 +578,11 @@ final class YadHormoz_Mobile_API {
 		require_once ABSPATH . 'wp-admin/includes/image.php';
 		foreach ( $allowed as $field ) {
 			if ( empty( $files[$field] ) || empty( $files[$field]['name'] ) ) { continue; }
-			$attachment_id = media_handle_upload( $field, $id );
+			// The REST request keeps multipart files in its own parameter bag; media_handle_upload reads $_FILES.
+			$previous_file = isset( $_FILES[$field] ) ? $_FILES[$field] : null;
+			$_FILES[$field] = $files[$field];
+			$attachment_id = media_handle_upload( $field, $id, array(), array( 'test_form' => false ) );
+			if ( null === $previous_file ) { unset( $_FILES[$field] ); } else { $_FILES[$field] = $previous_file; }
 			if ( is_wp_error( $attachment_id ) ) { return $attachment_id; }
 			if ( 'portrait' === $field ) {
 				set_post_thumbnail( $id, $attachment_id );
