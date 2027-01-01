@@ -549,6 +549,28 @@ final class YadHormoz_Mobile_API {
 		return array( $wpdb->prefix . 'vcm_tickets', $wpdb->prefix . 'vcm_ticket_replies' );
 	}
 
+	/** Upload an optional ticket attachment with the same formats and size limit as the website plugin. */
+	private static function ticket_attachment( WP_REST_Request $request ) {
+		$files = $request->get_file_params();
+		if ( empty( $files['attachment']['name'] ) ) { return ''; }
+		$file = $files['attachment'];
+		$settings = wp_parse_args( get_option( 'vcmst_settings', array() ), array( 'max_upload' => 5 ) );
+		$max_bytes = max( 1, absint( $settings['max_upload'] ?? 5 ) ) * MB_IN_BYTES;
+		if ( ! empty( $file['error'] ) || (int) ( $file['size'] ?? 0 ) > $max_bytes ) {
+			return new WP_Error( 'ticket_attachment_size', 'فایل پیوست نامعتبر است یا از حجم مجاز بیشتر است.', array( 'status' => 413 ) );
+		}
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		$overrides = array(
+			'test_form' => false,
+			'mimes' => array( 'jpg|jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'pdf' => 'application/pdf' ),
+		);
+		$uploaded = wp_handle_upload( $file, $overrides );
+		if ( isset( $uploaded['error'] ) || empty( $uploaded['url'] ) ) {
+			return new WP_Error( 'ticket_attachment_failed', sanitize_text_field( $uploaded['error'] ?? 'بارگذاری پیوست انجام نشد.' ), array( 'status' => 400 ) );
+		}
+		return esc_url_raw( $uploaded['url'] );
+	}
+
 	public static function member_ticket_form( WP_REST_Request $request ) {
 		$defaults = array( 'departments' => array( array( 'id' => 'support', 'name' => 'پشتیبانی عمومی' ) ), 'fields' => array() );
 		$settings = wp_parse_args( get_option( 'vcmst_settings', array() ), $defaults );
@@ -584,13 +606,15 @@ final class YadHormoz_Mobile_API {
 		}
 		$priority = sanitize_key( (string) $request->get_param( 'priority' ) );
 		if ( ! in_array( $priority, array( 'low', 'normal', 'high', 'urgent' ), true ) ) { $priority = 'normal'; }
+		$attachment = self::ticket_attachment( $request );
+		if ( is_wp_error( $attachment ) ) { return $attachment; }
 		$now = current_time( 'mysql' );
 		$ok = $wpdb->insert( $tickets, array( 'user_id' => get_current_user_id(), 'subject' => $subject, 'department' => $department, 'priority' => $priority, 'status' => 'new', 'created_at' => $now, 'updated_at' => $now, 'admin_unread' => 1 ) );
 		if ( false === $ok ) { return new WP_Error( 'ticket_save_failed', 'ثبت تیکت انجام نشد.', array( 'status' => 500 ) ); }
 		$id = (int) $wpdb->insert_id;
 		$number = 'TKT-' . str_pad( (string) $id, 6, '0', STR_PAD_LEFT );
 		$wpdb->update( $tickets, array( 'ticket_number' => $number ), array( 'id' => $id ) );
-		$saved = $wpdb->insert( $replies, array( 'ticket_id' => $id, 'sender_id' => get_current_user_id(), 'sender_role' => 'user', 'message' => $message, 'attachment_url' => '', 'created_at' => $now ) );
+		$saved = $wpdb->insert( $replies, array( 'ticket_id' => $id, 'sender_id' => get_current_user_id(), 'sender_role' => 'user', 'message' => $message, 'attachment_url' => $attachment, 'created_at' => $now ) );
 		if ( false === $saved ) { $wpdb->delete( $tickets, array( 'id' => $id ), array( '%d' ) ); return new WP_Error( 'ticket_message_failed', 'متن تیکت ذخیره نشد.', array( 'status' => 500 ) ); }
 		return new WP_REST_Response( array( 'ok' => true, 'id' => $id, 'ticket_number' => $number, 'message' => 'تیکت ثبت شد.' ), 201 );
 	}
@@ -619,7 +643,9 @@ final class YadHormoz_Mobile_API {
 		if ( 'closed' === $ticket->status ) { return new WP_Error( 'ticket_closed', 'این تیکت بسته شده است.', array( 'status' => 409 ) ); }
 		if ( '' === $message ) { return new WP_Error( 'message_required', 'متن پاسخ را وارد کنید.', array( 'status' => 400 ) ); }
 		list( $tickets, $replies ) = self::ticket_tables();
-		$ok = $wpdb->insert( $replies, array( 'ticket_id' => (int) $ticket->id, 'sender_id' => get_current_user_id(), 'sender_role' => 'user', 'message' => $message, 'attachment_url' => '', 'created_at' => current_time( 'mysql' ) ) );
+		$attachment = self::ticket_attachment( $request );
+		if ( is_wp_error( $attachment ) ) { return $attachment; }
+		$ok = $wpdb->insert( $replies, array( 'ticket_id' => (int) $ticket->id, 'sender_id' => get_current_user_id(), 'sender_role' => 'user', 'message' => $message, 'attachment_url' => $attachment, 'created_at' => current_time( 'mysql' ) ) );
 		if ( false === $ok ) { return new WP_Error( 'reply_failed', 'ارسال پاسخ ناموفق بود.', array( 'status' => 500 ) ); }
 		$wpdb->update( $tickets, array( 'status' => 'in_progress', 'updated_at' => current_time( 'mysql' ), 'admin_unread' => 1, 'user_unread' => 0 ), array( 'id' => (int) $ticket->id ) );
 		return rest_ensure_response( array( 'ok' => true, 'message' => 'پاسخ ارسال شد.' ) );
