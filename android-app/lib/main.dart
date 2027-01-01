@@ -49,6 +49,9 @@ class _HomePageState extends State<HomePage> {
   String error = '';
   Map<String, dynamic> home = {};
   bool searching = false;
+  String? authToken;
+  Map<String, dynamic>? account;
+  bool authBusy = false;
   String searchError = '';
   List<Map<String, dynamic>> searchMemorials = [];
   List<Map<String, dynamic>> searchPeople = [];
@@ -57,6 +60,98 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     loadHome();
+  }
+
+
+  Future<void> authenticate({required bool register, required String login,
+    required String password, String name = '', String email = ''}) async {
+    setState(() { authBusy = true; });
+    try {
+      final uri = Uri.parse('$siteUrl/wp-json/yadhormoz-mobile/v1/auth/${register ? 'register' : 'login'}');
+      final payload = register
+          ? <String, dynamic>{'display_name': name, 'email': email, 'username': login, 'password': password}
+          : <String, dynamic>{'login': login, 'password': password};
+      final response = await http.post(uri,
+          headers: {'Content-Type': 'application/json; charset=utf-8'},
+          body: jsonEncode(payload)).timeout(const Duration(seconds: 25));
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode < 200 || response.statusCode >= 300 || data is! Map || data['ok'] != true) {
+        final message = data is Map && data['message'] != null
+            ? data['message'].toString() : 'ورود یا ثبت‌نام انجام نشد.';
+        throw Exception(message);
+      }
+      if (!mounted) return;
+      setState(() {
+        authToken = data['token']?.toString();
+        account = data['user'] is Map ? Map<String, dynamic>.from(data['user']) : null;
+      });
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    } finally {
+      if (mounted) setState(() { authBusy = false; });
+    }
+  }
+
+  Future<void> logout() async {
+    final token = authToken;
+    if (token != null) {
+      try {
+        await http.post(Uri.parse('$siteUrl/wp-json/yadhormoz-mobile/v1/auth/logout'),
+          headers: {'Authorization': 'Bearer $token'});
+      } catch (_) {}
+    }
+    if (mounted) setState(() { authToken = null; account = null; });
+  }
+
+  Future<void> showAccountDialog() async {
+    if (account != null) {
+      await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF191713),
+        title: const Text('حساب کاربری'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(account?['name']?.toString() ?? ''),
+          const SizedBox(height: 6),
+          Text(account?['email']?.toString() ?? ''),
+          const SizedBox(height: 6),
+          Text(account?['phone']?.toString() ?? ''),
+        ]),
+        actions: [
+          TextButton(onPressed: () { Navigator.pop(ctx); logout(); }, child: const Text('خروج از حساب')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
+        ],
+      ));
+      return;
+    }
+    bool register = false;
+    final login = TextEditingController();
+    final password = TextEditingController();
+    final name = TextEditingController();
+    final email = TextEditingController();
+    await showDialog<void>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, refresh) => AlertDialog(
+        backgroundColor: const Color(0xFF191713),
+        title: Text(register ? 'ایجاد حساب کاربری' : 'ورود به حساب'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (register) _searchField(name, 'نام و نام خانوادگی'),
+          if (register) _searchField(email, 'ایمیل'),
+          _searchField(login, 'نام کاربری یا ایمیل'),
+          _searchField(password, 'رمز عبور'),
+          if (register) const Text('رمز عبور باید حداقل ۸ نویسه باشد.', style: TextStyle(color: Colors.white60)),
+        ])),
+        actions: [
+          TextButton(onPressed: () => refresh(() => register = !register),
+            child: Text(register ? 'قبلاً حساب دارم' : 'ثبت‌نام')),
+          FilledButton(
+            onPressed: authBusy ? null : () => authenticate(
+              register: register, login: login.text, password: password.text,
+              name: name.text, email: email.text),
+            child: authBusy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : Text(register ? 'ثبت‌نام' : 'ورود')),
+        ],
+      ),
+    ));
   }
 
   Future<void> loadHome() async {
@@ -293,6 +388,11 @@ class _HomePageState extends State<HomePage> {
         appBar: AppBar(
           title: const Text('یاد هرمز'),
           actions: [
+            IconButton(
+              tooltip: 'حساب کاربری',
+              onPressed: showAccountDialog,
+              icon: Icon(account == null ? Icons.account_circle_outlined : Icons.account_circle, color: gold),
+            ),
             IconButton(
               tooltip: 'تازه‌سازی',
               onPressed: loading ? null : loadHome,
