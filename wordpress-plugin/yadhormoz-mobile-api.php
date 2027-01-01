@@ -1004,12 +1004,18 @@ final class YadHormoz_Mobile_API {
 		if ( ! $category ) {
 			$category = get_category_by_slug( 'tablighat' );
 		}
+		$announcement_category = get_category_by_slug( 'announcement' );
+		$excluded_article_categories = array_filter( array(
+			$announcement_category ? (int) $announcement_category->term_id : 0,
+			$category ? (int) $category->term_id : 0,
+		) );
 
 		$articles_query = new WP_Query(
 			array(
 				'post_type'           => 'post',
 				'post_status'         => 'publish',
 				'posts_per_page'      => $article_limit,
+				'category__not_in'    => $excluded_article_categories,
 				'ignore_sticky_posts' => true,
 			)
 		);
