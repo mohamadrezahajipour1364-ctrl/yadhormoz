@@ -716,7 +716,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
       final r = await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials'), headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json; charset=utf-8'}, body: jsonEncode(body));
       final d = jsonDecode(utf8.decode(r.bodyBytes));
       if (r.statusCode != 200 || d is! Map || d['ok'] != true) throw Exception(d is Map ? d['message'] : 'ثبت انجام نشد');
-      if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(d['message']?.toString() ?? 'ثبت شد'))); Navigator.pop(context); }
+      if (mounted && d['requires_payment'] == true) { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialTransferPage(token: widget.token, memorialId: int.parse(d['id'].toString()), amount: d['fee_amount']?.toString() ?? '0', card: d['payment_card']?.toString() ?? '', owner: d['payment_owner']?.toString() ?? ''))); if (mounted) Navigator.pop(context); } else if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(d['message']?.toString() ?? 'ثبت شد'))); Navigator.pop(context); }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
     } finally { if (mounted) setState(() => saving = false); }
@@ -735,7 +735,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
       final configured=data['fields'] is List ? (data['fields'] as List).whereType<Map>().toList() : <Map>[];
       for(final f in configured) { final k=f['key'].toString(); fields.putIfAbsent(k,()=>TextEditingController()); }
       return ListView(padding: const EdgeInsets.all(16), children: [
-        if(paid) Card(color: const Color(0xFF382A17), child: Padding(padding: const EdgeInsets.all(14), child: Text('هزینه ثبت صفحه فعال است: ${data['fee_amount']} تومان. برای حفظ روند پرداخت و تأیید مدیر، ثبت از اپ تا تکمیل اتصال پرداخت غیرفعال است.'))),
+        if(paid) Card(color: const Color(0xFF382A17), child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('هزینه ثبت: ${data['fee_amount']} تومان'), Text('کارت: ${data['payment_card'] ?? ''}'), Text('به نام: ${data['payment_owner'] ?? ''}'), const Text('پس از ثبت صفحه، شماره پیگیری کارت‌به‌کارت را وارد می‌کنید و درخواست برای تأیید مدیر ارسال می‌شود.')]))),
         const Text('اطلاعات متوفی',style: TextStyle(color: Color(0xFFF1C979),fontSize:18,fontWeight:FontWeight.bold)),
         const SizedBox(height:10),
         TextField(controller:name,decoration:const InputDecoration(labelText:'نام متوفی *',border:OutlineInputBorder())),
@@ -750,8 +750,44 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
         const SizedBox(height:8),
         TextField(controller:lng,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'طول جغرافیایی',border:OutlineInputBorder())),
         const SizedBox(height:16),
-        FilledButton.icon(onPressed:saving||paid?null:save,icon:saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.save_outlined),label:Text(paid?'ثبت از اپ فعلاً غیرفعال است':'ثبت صفحه یادبود')),
+        FilledButton.icon(onPressed:saving?null:save,icon:saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.save_outlined),label:Text(paid?'ثبت از اپ فعلاً غیرفعال است':'ثبت صفحه یادبود')),
       ]);
     }),
+  ));
+}
+
+class MemorialTransferPage extends StatefulWidget {
+  const MemorialTransferPage({super.key,required this.token,required this.memorialId,required this.amount,required this.card,required this.owner});
+  final String token; final int memorialId; final String amount; final String card; final String owner;
+  @override State<MemorialTransferPage> createState()=>_MemorialTransferPageState();
+}
+class _MemorialTransferPageState extends State<MemorialTransferPage>{
+  final tracking=TextEditingController(); final note=TextEditingController(); bool sending=false;
+  Future<void> submit() async {
+    if(tracking.text.trim().isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('شماره پیگیری را وارد کنید.')));return;}
+    setState(()=>sending=true);
+    try{
+      final r=await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials/${widget.memorialId}/transfer'),headers:{'Authorization':'Bearer ${widget.token}','Content-Type':'application/json; charset=utf-8'},body:jsonEncode({'tracking':tracking.text.trim(),'transfer_note':note.text.trim()}));
+      final d=jsonDecode(utf8.decode(r.bodyBytes));
+      if(r.statusCode!=200||d is! Map||d['ok']!=true)throw Exception(d is Map?d['message']:'ارسال اطلاعات پرداخت ناموفق بود');
+      if(mounted){ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(d['message']?.toString()??'ارسال شد')));Navigator.pop(context);}
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString().replaceFirst('Exception: ',''))));}
+    finally{if(mounted)setState(()=>sending=false);}
+  }
+  @override void dispose(){tracking.dispose();note.dispose();super.dispose();}
+  @override Widget build(BuildContext context)=>Directionality(textDirection:TextDirection.rtl,child:Scaffold(
+    appBar:AppBar(title:const Text('اطلاعات پرداخت')),
+    body:ListView(padding:const EdgeInsets.all(16),children:[
+      Card(color:const Color(0xFF201A10),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const Text('کارت‌به‌کارت',style:TextStyle(color:Color(0xFFF1C979),fontSize:18,fontWeight:FontWeight.bold)),
+        const SizedBox(height:8),Text('مبلغ: ${widget.amount} تومان'),Text('شماره کارت: ${widget.card}'),Text('به نام: ${widget.owner}'),
+      ]))),
+      const SizedBox(height:14),
+      TextField(controller:tracking,decoration:const InputDecoration(labelText:'شماره پیگیری تراکنش *',border:OutlineInputBorder())),
+      const SizedBox(height:12),
+      TextField(controller:note,maxLines:3,decoration:const InputDecoration(labelText:'توضیحات (اختیاری)',border:OutlineInputBorder())),
+      const SizedBox(height:18),
+      FilledButton(onPressed:sending?null:submit,child:sending?const CircularProgressIndicator():const Text('ارسال برای تأیید مدیر')),
+    ]),
   ));
 }
