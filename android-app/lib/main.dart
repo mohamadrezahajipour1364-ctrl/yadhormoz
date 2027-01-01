@@ -1160,6 +1160,7 @@ class _SupportTicketsPageState extends State<SupportTicketsPage> {
     final departments=(ticketForm['departments'] as List? ?? []).whereType<Map>().toList();
     String department=departments.isNotEmpty?departments.first['id'].toString():'support';
     String priority='normal';
+    XFile? attachment;
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(
       builder:(ctx,refresh)=>AlertDialog(
         title:const Text('ثبت تیکت پشتیبانی'),
@@ -1169,13 +1170,33 @@ class _SupportTicketsPageState extends State<SupportTicketsPage> {
           DropdownButtonFormField<String>(value:priority,decoration:const InputDecoration(labelText:'اولویت'),items:const [DropdownMenuItem(value:'low',child:Text('کم')),DropdownMenuItem(value:'normal',child:Text('عادی')),DropdownMenuItem(value:'high',child:Text('زیاد')),DropdownMenuItem(value:'urgent',child:Text('فوری'))],onChanged:(v)=>refresh(()=>priority=v??priority)),
           ...custom.map((entry){final field=(ticketForm['fields'] as List).firstWhere((f)=>f['id'].toString()==entry.key);return TextField(controller:entry.value,decoration:InputDecoration(labelText:'${field['label']}${field['required']==true?' *':''}'));}),
           TextField(controller:message,minLines:4,maxLines:7,decoration:const InputDecoration(labelText:'شرح درخواست')),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1800);
+              if (picked != null) refresh(() => attachment = picked);
+            },
+            icon: const Icon(Icons.attach_file),
+            label: Text(attachment == null ? 'پیوست تصویر (اختیاری)' : attachment!.name),
+          ),
         ])),
         actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ثبت'))],
       )));
     if(ok!=true || subject.text.trim().isEmpty || message.text.trim().isEmpty) return;
     final customValues=<String,String>{for(final entry in custom) entry.key:entry.value.text.trim()};
     try {
-      final r=await http.post(Uri.parse(base),headers:{'Authorization':'Bearer ${widget.token}','Content-Type':'application/json'},body:jsonEncode({'subject':subject.text.trim(),'message':message.text.trim(),'department':department,'priority':priority,'custom_fields':customValues}));
+      final request = http.MultipartRequest('POST', Uri.parse(base));
+      request.headers['Authorization'] = 'Bearer ${widget.token}';
+      request.fields.addAll({
+        'subject': subject.text.trim(),
+        'message': message.text.trim(),
+        'department': department,
+        'priority': priority,
+        'custom_fields': jsonEncode(customValues),
+      });
+      if (attachment != null) request.files.add(await http.MultipartFile.fromPath('attachment', attachment!.path));
+      final streamed = await request.send().timeout(const Duration(seconds: 60));
+      final r = await http.Response.fromStream(streamed);
       final d=jsonDecode(utf8.decode(r.bodyBytes));
       if(r.statusCode>=300 || d is! Map || d['ok']!=true) throw Exception(d is Map?d['message']??'ثبت نشد':'ثبت نشد');
       await load();
@@ -1195,10 +1216,27 @@ class TicketDetailPage extends StatefulWidget {
   State<TicketDetailPage> createState()=>_TicketDetailPageState();
 }
 class _TicketDetailPageState extends State<TicketDetailPage>{
-  Map<String,dynamic>? data; bool loading=true; final reply=TextEditingController();
+  Map<String,dynamic>? data; bool loading=true; final reply=TextEditingController(); XFile? replyAttachment;
   Future<void> load() async { try {final r=await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/tickets/${widget.id}'),headers:{'Authorization':'Bearer ${widget.token}'});final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode!=200||d is! Map||d['ok']!=true)throw Exception(d is Map?d['message']??'خطا':'خطا');if(mounted)setState(()=>data=Map<String,dynamic>.from(d));}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>loading=false);} }
   @override void initState(){super.initState();load();}
-  Future<void> send() async {if(reply.text.trim().isEmpty)return;final r=await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/tickets/${widget.id}/reply'),headers:{'Authorization':'Bearer ${widget.token}','Content-Type':'application/json'},body:jsonEncode({'message':reply.text.trim()}));final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode>=300||d is! Map||d['ok']!=true){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(d is Map?d['message']??'ارسال نشد':'ارسال نشد')));return;}reply.clear();setState(()=>loading=true);await load();}
+  Future<void> send() async {
+    if (reply.text.trim().isEmpty) return;
+    try {
+      final request = http.MultipartRequest('POST', Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/tickets/${widget.id}/reply'));
+      request.headers['Authorization'] = 'Bearer ${widget.token}';
+      request.fields['message'] = reply.text.trim();
+      if (replyAttachment != null) request.files.add(await http.MultipartFile.fromPath('attachment', replyAttachment!.path));
+      final streamed = await request.send().timeout(const Duration(seconds: 60));
+      final response = await http.Response.fromStream(streamed);
+      final result = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || result is! Map || result['ok'] != true) throw Exception(result is Map ? result['message'] ?? 'ارسال نشد' : 'ارسال نشد');
+      reply.clear();
+      if (mounted) setState(() { loading = true; replyAttachment = null; });
+      await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
   Future<void> toggleStatus() async {
     final current = data?['ticket']?['status']?.toString() ?? '';
     try {
@@ -1216,7 +1254,7 @@ class _TicketDetailPageState extends State<TicketDetailPage>{
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
     }
   }
-  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گفت‌وگوی پشتیبانی'),actions:[if(data!=null) IconButton(tooltip:(data!['ticket']?['status']?.toString()=='closed')?'بازگشایی تیکت':'بستن تیکت',onPressed:toggleStatus,icon:Icon(data!['ticket']?['status']?.toString()=='closed'?Icons.lock_open_outlined:Icons.lock_outline))]),body:loading?const Center(child:CircularProgressIndicator()):data==null?const Center(child:Text('تیکت در دسترس نیست')):Column(children:[Expanded(child:ListView(padding:const EdgeInsets.all(14),children:[Text(data!['ticket']?['subject']?.toString()??'',style:Theme.of(context).textTheme.titleLarge),...(data!['messages'] as List? ?? []).map((m)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['sender_role']=='admin'?'پشتیبانی':'شما',style:const TextStyle(color:Color(0xFFF1C979))),const SizedBox(height:6),Text(m['message']?.toString()??'')]))))])),Padding(padding:const EdgeInsets.all(12),child:Row(children:[Expanded(child:TextField(controller:reply,decoration:const InputDecoration(hintText:'پاسخ شما'))),IconButton(onPressed:send,icon:const Icon(Icons.send,color:Color(0xFFF1C979)))]))]));
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گفت‌وگوی پشتیبانی'),actions:[if(data!=null) IconButton(tooltip:(data!['ticket']?['status']?.toString()=='closed')?'بازگشایی تیکت':'بستن تیکت',onPressed:toggleStatus,icon:Icon(data!['ticket']?['status']?.toString()=='closed'?Icons.lock_open_outlined:Icons.lock_outline))]),body:loading?const Center(child:CircularProgressIndicator()):data==null?const Center(child:Text('تیکت در دسترس نیست')):Column(children:[Expanded(child:ListView(padding:const EdgeInsets.all(14),children:[Text(data!['ticket']?['subject']?.toString()??'',style:Theme.of(context).textTheme.titleLarge),...(data!['messages'] as List? ?? []).map((m)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['sender_role']=='admin'?'پشتیبانی':'شما',style:const TextStyle(color:Color(0xFFF1C979))),const SizedBox(height:6),Text(m['message']?.toString()??''),if((m['attachment_url']??'').toString().isNotEmpty)TextButton.icon(onPressed:()=>launchUrl(Uri.parse(m['attachment_url'].toString()),mode:LaunchMode.externalApplication),icon:const Icon(Icons.attach_file),label:const Text('مشاهده پیوست'))]))))])),Padding(padding:const EdgeInsets.all(12),child:Row(children:[Expanded(child:TextField(controller:reply,decoration:InputDecoration(hintText:replyAttachment==null?'پاسخ شما':'پاسخ شما • ${replyAttachment!.name}'))),IconButton(tooltip:'افزودن تصویر',onPressed:()async{final picked=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85,maxWidth:1800);if(picked!=null&&mounted)setState(()=>replyAttachment=picked);},icon:const Icon(Icons.attach_file,color:Color(0xFFF1C979))),IconButton(onPressed:send,icon:const Icon(Icons.send,color:Color(0xFFF1C979)))]))]));
 }
 
 class FamilyRelationsPage extends StatefulWidget {
