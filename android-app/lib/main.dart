@@ -156,6 +156,7 @@ class _HomePageState extends State<HomePage> {
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportTicketsPage(token: authToken ?? ''))); }, child: const Text('تیکت‌های پشتیبانی')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAdsPage(token: authToken ?? ''))); }, child: const Text('تبلیغات من')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberPeoplePage(token: authToken ?? ''))); }, child: const Text('معرفی‌های چهره من')),
+          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAnnouncementsPage(token: authToken ?? ''))); }, child: const Text('اعلامیه‌های من')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => FamilyRelationsPage(token: authToken ?? ''))); }, child: const Text('نسبت‌های خانوادگی')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => CollaborationRequestsPage(token: authToken ?? ''))); }, child: const Text('درخواست‌های همکاری')),
           TextButton(onPressed: () { Navigator.pop(ctx); logout(); }, child: const Text('خروج از حساب')),
@@ -2039,6 +2040,161 @@ class _TicketDetailPageState extends State<TicketDetailPage>{
     }
   }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گفت‌وگوی پشتیبانی'),actions:[if(data!=null) IconButton(tooltip:(data!['ticket']?['status']?.toString()=='closed')?'بازگشایی تیکت':'بستن تیکت',onPressed:toggleStatus,icon:Icon(data!['ticket']?['status']?.toString()=='closed'?Icons.lock_open_outlined:Icons.lock_outline))]),body:loading?const Center(child:CircularProgressIndicator()):data==null?const Center(child:Text('تیکت در دسترس نیست')):Column(children:[Expanded(child:ListView(padding:const EdgeInsets.all(14),children:[Text(data!['ticket']?['subject']?.toString()??'',style:Theme.of(context).textTheme.titleLarge),...(data!['messages'] as List? ?? []).map((m)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['sender_role']=='admin'?'پشتیبانی':'شما',style:const TextStyle(color:Color(0xFFF1C979))),const SizedBox(height:6),Text(m['message']?.toString()??''),if((m['attachment_url']??'').toString().isNotEmpty)TextButton.icon(onPressed:()=>launchUrl(Uri.parse(m['attachment_url'].toString()),mode:LaunchMode.externalApplication),icon:const Icon(Icons.attach_file),label:const Text('مشاهده پیوست'))]))))])),Padding(padding:const EdgeInsets.all(12),child:Row(children:[Expanded(child:TextField(controller:reply,decoration:InputDecoration(hintText:replyAttachment==null?'پاسخ شما':'پاسخ شما • ${replyAttachment!.name}'))),IconButton(tooltip:'افزودن پیوست',onPressed:()async{final picked=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['jpg','jpeg','png','webp','pdf']);final path=picked?.files.single.path;if(path!=null&&mounted)setState(()=>replyAttachment=XFile(path));},icon:const Icon(Icons.attach_file,color:Color(0xFFF1C979))),IconButton(onPressed:send,icon:const Icon(Icons.send,color:Color(0xFFF1C979)))]))]));
+}
+
+class MemberAnnouncementsPage extends StatefulWidget {
+  const MemberAnnouncementsPage({super.key, required this.token});
+  final String token;
+  @override
+  State<MemberAnnouncementsPage> createState() => _MemberAnnouncementsPageState();
+}
+
+class _MemberAnnouncementsPageState extends State<MemberAnnouncementsPage> {
+  bool loading = true;
+  String error = '';
+  Map<String, dynamic> form = {};
+  List<Map<String, dynamic>> items = [];
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load() async {
+    setState(() { loading = true; error = ''; });
+    try {
+      final results = await Future.wait([
+        http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/announcements/form'), headers: {'Authorization': 'Bearer ${widget.token}'}),
+        http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/announcements'), headers: {'Authorization': 'Bearer ${widget.token}'}),
+      ]);
+      final formData = jsonDecode(utf8.decode(results[0].bodyBytes));
+      final listData = jsonDecode(utf8.decode(results[1].bodyBytes));
+      if (results[0].statusCode != 200 || formData is! Map || formData['ok'] != true ||
+          results[1].statusCode != 200 || listData is! Map || listData['ok'] != true) throw Exception('دریافت اطلاعات اعلامیه‌ها ناموفق بود.');
+      form = Map<String, dynamic>.from(formData);
+      items = (listData['items'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    } catch (e) {
+      error = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> createAnnouncement() async {
+    final title = TextEditingController();
+    final date = TextEditingController();
+    String? type;
+    XFile? image;
+    final types = form['ceremony_types'] is Map ? Map<String, dynamic>.from(form['ceremony_types']) : <String, dynamic>{};
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, refresh) => AlertDialog(
+        title: const Text('ثبت اعلامیه مراسم'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: title, decoration: const InputDecoration(labelText: 'عنوان اعلامیه *')),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: type,
+            decoration: const InputDecoration(labelText: 'نوع مراسم *'),
+            items: types.entries.map((entry) => DropdownMenuItem(value: entry.key, child: Text(entry.value.toString()))).toList(),
+            onChanged: (value) => refresh(() => type = value),
+          ),
+          const SizedBox(height: 8),
+          TextField(controller: date, decoration: const InputDecoration(labelText: 'تاریخ شمسی (مثلاً ۱۴۰۵/۰۱/۱۵) *')),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1800);
+              if (picked != null) refresh(() => image = picked);
+            },
+            icon: const Icon(Icons.image_outlined),
+            label: Text(image == null ? 'انتخاب تصویر اعلامیه *' : image!.name),
+          ),
+          if (form['mode'] == 'paid') Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('هزینه: ${form['price'] ?? 0} تومان\nشماره کارت: ${form['card_number'] ?? ''}\nبه نام: ${form['card_owner'] ?? ''}', style: const TextStyle(color: Color(0xFFF1C979), height: 1.6)),
+          ),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ثبت اعلامیه')),
+        ],
+      ),
+    ));
+    if (accepted != true || title.text.trim().isEmpty || type == null || date.text.trim().isEmpty || image == null) return;
+    try {
+      final request = http.MultipartRequest('POST', Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/announcements'));
+      request.headers['Authorization'] = 'Bearer ${widget.token}';
+      request.fields.addAll({'title': title.text.trim(), 'ceremony_type': type!, 'ceremony_date': date.text.trim()});
+      request.files.add(await http.MultipartFile.fromPath('image_file', image!.path));
+      final streamed = await request.send().timeout(const Duration(seconds: 90));
+      final response = await http.Response.fromStream(streamed);
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) throw Exception(data is Map ? data['message'] ?? 'ثبت اعلامیه انجام نشد.' : 'ثبت اعلامیه انجام نشد.');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(data['message']?.toString() ?? 'اعلامیه ثبت شد.')));
+      if (data['state'] == 'awaiting_payment') {
+        await submitTracking(int.parse(data['id'].toString()), data['price']?.toString() ?? '0', data['card_number']?.toString() ?? '', data['card_owner']?.toString() ?? '');
+      }
+      await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
+  Future<void> submitTracking(int id, String price, String card, String owner) async {
+    final code = TextEditingController();
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('ثبت شماره پیگیری پرداخت'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text('مبلغ: $price تومان\nشماره کارت: $card\nبه نام: $owner'),
+        TextField(controller: code, decoration: const InputDecoration(labelText: 'شماره پیگیری تراکنش')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('بعداً')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ارسال برای بررسی')),
+      ],
+    ));
+    if (accepted != true || code.text.trim().isEmpty) return;
+    try {
+      final response = await http.post(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/announcements/$id/tracking'),
+        headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json'},
+        body: jsonEncode({'tracking_code': code.text.trim()}),
+      );
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) throw Exception(data is Map ? data['message'] ?? 'ارسال پیگیری انجام نشد.' : 'ارسال پیگیری انجام نشد.');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(data['message']?.toString() ?? 'ارسال شد.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('اعلامیه‌های من'), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))]),
+      floatingActionButton: FloatingActionButton.extended(onPressed: createAnnouncement, icon: const Icon(Icons.add), label: const Text('ثبت اعلامیه')),
+      body: loading ? const Center(child: CircularProgressIndicator()) : error.isNotEmpty
+        ? Center(child: Text(error))
+        : items.isEmpty ? const Center(child: Text('هنوز اعلامیه‌ای ثبت نکرده‌اید.'))
+        : RefreshIndicator(onRefresh: load, child: ListView.builder(
+            padding: const EdgeInsets.all(12), itemCount: items.length,
+            itemBuilder: (context, index) {
+              final item = items[index];
+              final state = item['state']?.toString() ?? '';
+              final image = item['image']?.toString() ?? '';
+              return Card(child: ListTile(
+                leading: image.isEmpty ? const Icon(Icons.campaign_outlined) : Image.network(image, width: 52, height: 52, fit: BoxFit.cover),
+                title: Text(item['title']?.toString() ?? ''),
+                subtitle: Text('${item['ceremony_label'] ?? ''} • ${item['ceremony_date'] ?? ''}\n${state == 'published' ? 'منتشر شده' : state == 'pending_review' ? 'در انتظار بررسی پرداخت' : state}'),
+                isThreeLine: true,
+                trailing: state == 'awaiting_payment'
+                  ? IconButton(tooltip: 'ثبت شماره پیگیری', onPressed: () => submitTracking(int.parse(item['id'].toString()), form['price']?.toString() ?? '0', form['card_number']?.toString() ?? '', form['card_owner']?.toString() ?? ''), icon: const Icon(Icons.payments_outlined, color: Color(0xFFF1C979)))
+                  : const Icon(Icons.hourglass_top, color: Colors.orangeAccent),
+                onTap: (item['published_url'] ?? '').toString().isNotEmpty ? () => launchUrl(Uri.parse(item['published_url'].toString()), mode: LaunchMode.externalApplication) : null,
+              ));
+            },
+          )),
+    ),
+  );
 }
 
 class MemberPeoplePage extends StatefulWidget {
