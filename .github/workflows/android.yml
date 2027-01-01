@@ -98,7 +98,7 @@ jobs:
           path = Path("pubspec.yaml")
           source = path.read_text(encoding="utf-8")
           if "  image_picker:" not in source:
-              source = source.replace("  flutter_secure_storage: ^9.2.4", "  flutter_secure_storage: ^9.2.4\n  image_picker: ^1.1.2")
+              source = source.replace("  flutter_secure_storage: ^11.2.0", "  flutter_secure_storage: ^11.2.0\n  image_picker: ^1.1.2")
           if "  audioplayers:" not in source:
               source = source.replace("  image_picker: ^1.1.2", "  image_picker: ^1.1.2\n  audioplayers: ^6.1.0")
           if "  file_picker:" not in source:
