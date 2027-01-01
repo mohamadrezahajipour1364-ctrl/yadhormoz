@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:audioplayers/audioplayers.dart';
 
 void main() => runApp(const YadHormozApp());
 
@@ -56,6 +57,9 @@ class _HomePageState extends State<HomePage> {
   Map<String, dynamic>? account;
   bool authBusy = false;
   int selectedBottomIndex = 0;
+  final AudioPlayer musicPlayer = AudioPlayer();
+  bool musicPlaying = false;
+  String? loadedMusicUrl;
   String searchError = '';
   List<Map<String, dynamic>> searchMemorials = [];
   List<Map<String, dynamic>> searchPeople = [];
@@ -448,6 +452,36 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
+  Future<void> toggleMusic() async {
+    final music = mapValue('music');
+    final url = music['url']?.toString() ?? '';
+    if (url.isEmpty || music['enabled'] != true) return;
+    try {
+      if (musicPlaying) {
+        await musicPlayer.pause();
+        if (mounted) setState(() => musicPlaying = false);
+        return;
+      }
+      if (loadedMusicUrl != url) {
+        await musicPlayer.setSourceUrl(url);
+        await musicPlayer.setReleaseMode(ReleaseMode.loop);
+        final volume = (int.tryParse(music['volume']?.toString() ?? '25') ?? 25).clamp(0, 100);
+        await musicPlayer.setVolume(volume / 100);
+        loadedMusicUrl = url;
+      }
+      await musicPlayer.resume();
+      if (mounted) setState(() => musicPlaying = true);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('پخش موسیقی انجام نشد: ${e.toString()}')));
+    }
+  }
+
+  @override
+  void dispose() {
+    musicPlayer.dispose();
+    super.dispose();
+  }
+
   Widget _statsSection() {
     final stats = mapValue('stats');
     if (stats['enabled'] != true) return const SizedBox.shrink();
@@ -595,6 +629,15 @@ class _HomePageState extends State<HomePage> {
             ),
           ],
         ),
+        floatingActionButton: mapValue('music')['enabled'] == true
+          ? FloatingActionButton.small(
+              tooltip: musicPlaying ? 'توقف موسیقی' : (mapValue('music')['label']?.toString() ?? 'پخش موسیقی'),
+              onPressed: toggleMusic,
+              backgroundColor: const Color(0xFF3A2A16),
+              foregroundColor: const Color(0xFFF1C979),
+              child: Icon(musicPlaying ? Icons.pause : Icons.music_note),
+            )
+          : null,
         drawer: Drawer(
           backgroundColor: const Color(0xFF11110F),
           child: SafeArea(
