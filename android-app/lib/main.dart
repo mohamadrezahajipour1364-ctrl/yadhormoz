@@ -819,6 +819,7 @@ class MemorialDetailPage extends StatefulWidget {
 class _MemorialDetailPageState extends State<MemorialDetailPage> {
   static const gold = Color(0xFFC9953F);
   late Future<Map<String, dynamic>> request;
+  Map<String, dynamic>? loadedData;
 
   @override
   void initState() {
@@ -840,9 +841,9 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
   }
 
   Future<void> shareToWhatsApp() async {
-    final link = data?['url']?.toString() ?? '';
+    final link = loadedData?['url']?.toString() ?? '';
     if (link.isEmpty) return;
-    final message = 'یاد هرمز | ${data?['title'] ?? ''}\n$link';
+    final message = 'یاد هرمز | ${loadedData?['title'] ?? ''}\n$link';
     final uri = Uri.https('wa.me', '/', {'text': message});
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
@@ -981,6 +982,7 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
             )));
           }
           final data = snapshot.data!;
+          loadedData = data;
           final fields = data['fields'] is Map ? Map<String, dynamic>.from(data['fields']) : <String, dynamic>{};
           final fieldLabels = data['field_labels'] is Map ? Map<String, dynamic>.from(data['field_labels']) : <String, dynamic>{};
           final notes = data['notes'] is List ? (data['notes'] as List).whereType<Map>().toList() : <Map>[];
