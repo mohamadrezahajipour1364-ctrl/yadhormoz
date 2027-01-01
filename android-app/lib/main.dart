@@ -345,6 +345,7 @@ class _HomePageState extends State<HomePage> {
     if (!enabled(settingKey)) return const SizedBox.shrink();
     final data = items(key);
     if (data.isEmpty) return const SizedBox.shrink();
+    final archiveUrl = mapValue('links')[key]?.toString() ?? '';
     return Padding(
       padding: const EdgeInsets.only(top: 28),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -352,6 +353,8 @@ class _HomePageState extends State<HomePage> {
           Container(width: 4, height: 25, decoration: BoxDecoration(color: gold, borderRadius: BorderRadius.circular(4))),
           const SizedBox(width: 9),
           Expanded(child: Text(title, style: const TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold))),
+          if (archiveUrl.isNotEmpty)
+            TextButton(onPressed: () => openUrl(archiveUrl), child: const Text('همه موارد')),
         ]),
         const SizedBox(height: 12),
         GridView.builder(
