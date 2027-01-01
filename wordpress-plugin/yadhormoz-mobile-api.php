@@ -36,6 +36,12 @@ final class YadHormoz_Mobile_API {
 
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/content/(?P<id>\\d+)',
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'content_detail' ), 'permission_callback' => '__return_true', 'args' => array( 'id' => array( 'sanitize_callback' => 'absint' ) ) )
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/memorial/(?P<id>\\d+)',
 			array(
 				'methods' => WP_REST_Server::READABLE,
@@ -1242,6 +1248,34 @@ final class YadHormoz_Mobile_API {
 		update_post_meta( $id, '_vcmmp_person_submitter_name', $submitter_name );
 		update_post_meta( $id, '_vcmmp_person_submitter_contact', sanitize_text_field( (string) $request->get_param( 'submitter_contact' ) ) );
 		return new WP_REST_Response( array( 'ok' => true, 'id' => (int) $id, 'status' => 'pending', 'message' => 'معرفی شما دریافت شد و پس از بررسی مدیریت نتیجه آن مشخص می‌شود.' ), 201 );
+	}
+
+	/** Return published posts and pages for native article, announcement and advertisement detail screens. */
+	public static function content_detail( WP_REST_Request $request ) {
+		$id = absint( $request['id'] );
+		$post = get_post( $id );
+		if ( ! $post || ! in_array( $post->post_type, array( 'post', 'page' ), true ) || 'publish' !== $post->post_status ) {
+			return new WP_Error( 'content_not_found', 'مطلب موردنظر پیدا نشد.', array( 'status' => 404 ) );
+		}
+		$image = get_the_post_thumbnail_url( $post, 'large' );
+		$categories = array();
+		if ( 'post' === $post->post_type ) {
+			$terms = get_the_category( $id );
+			foreach ( (array) $terms as $term ) { $categories[] = sanitize_text_field( $term->name ); }
+		}
+		return rest_ensure_response( array(
+			'ok' => true,
+			'id' => $id,
+			'title' => get_the_title( $post ),
+			'content' => wp_strip_all_tags( strip_shortcodes( (string) $post->post_content ) ),
+			'excerpt' => wp_trim_words( wp_strip_all_tags( get_the_excerpt( $post ) ), 50 ),
+			'image' => $image ? $image : '',
+			'date' => get_post_time( DATE_W3C, true, $post ),
+			'categories' => $categories,
+			'url' => get_permalink( $post ),
+			'ceremony_label' => sanitize_text_field( (string) get_post_meta( $id, '_vcmca_ceremony_label', true ) ),
+			'ceremony_date' => sanitize_text_field( (string) get_post_meta( $id, '_vcmca_ceremony_date', true ) ),
+		) );
 	}
 
 	/** Return only published memorial information for the native detail screen. */
