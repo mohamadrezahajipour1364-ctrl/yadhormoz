@@ -363,7 +363,19 @@ class _HomePageState extends State<HomePage> {
     final settingKey = key == 'advertisements' ? 'show_advertisements' : 'show_$key';
     if (!enabled(settingKey)) return const SizedBox.shrink();
     final data = items(key);
-    if (data.isEmpty) return const SizedBox.shrink();
+    if (data.isEmpty) {
+      if (key == 'people') {
+        return Padding(
+          padding: const EdgeInsets.only(top: 24),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(title, style: const TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            const Text('هنوز چهره‌ای در آرشیو منتشر نشده است. شما هم می‌توانید یک چهره ماندگار را معرفی کنید.', style: TextStyle(color: Colors.white70, height: 1.7)),
+          ]),
+        );
+      }
+      return const SizedBox.shrink();
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 28),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
