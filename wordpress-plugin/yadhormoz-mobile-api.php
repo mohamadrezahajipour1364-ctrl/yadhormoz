@@ -242,6 +242,12 @@ final class YadHormoz_Mobile_API {
 
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/member/family-memorials',
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'family_manageable_memorials' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/member/family-relations',
 			array(
 				array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'family_relations' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) ),
@@ -581,6 +587,26 @@ final class YadHormoz_Mobile_API {
 		if ( (int) $post->post_author === (int) $user_id || user_can( $user_id, 'manage_options' ) ) { return true; }
 		$collabs = get_post_meta( $memorial_id, '_vcmmp_collaborators', true );
 		return is_array( $collabs ) && in_array( (int) $user_id, array_map( 'intval', $collabs ), true );
+	}
+
+	public static function family_manageable_memorials( WP_REST_Request $request ) {
+		$user_id = get_current_user_id();
+		$owned = get_posts( array( 'post_type' => 'vcm_memorial', 'post_status' => array( 'publish', 'draft', 'pending' ), 'numberposts' => -1, 'author' => $user_id, 'orderby' => 'title', 'order' => 'ASC' ) );
+		$collaborated = get_posts( array(
+			'post_type' => 'vcm_memorial', 'post_status' => array( 'publish', 'draft', 'pending' ), 'numberposts' => -1, 'orderby' => 'title', 'order' => 'ASC',
+			'meta_query' => array( 'relation' => 'OR',
+				array( 'key' => '_vcmmp_collaborators', 'value' => 'i:' . $user_id . ';', 'compare' => 'LIKE' ),
+				array( 'key' => '_vcmmp_collaborators', 'value' => 's:' . strlen( (string) $user_id ) . ':"' . $user_id . '";', 'compare' => 'LIKE' ),
+			),
+		) );
+		$all = array();
+		$seen = array();
+		foreach ( array_merge( $owned, $collaborated ) as $post ) {
+			if ( isset( $seen[$post->ID] ) ) { continue; }
+			$seen[$post->ID] = true;
+			$all[] = array( 'id' => (int) $post->ID, 'title' => get_the_title( $post ), 'is_owner' => (int) $post->post_author === $user_id );
+		}
+		return rest_ensure_response( array( 'ok' => true, 'items' => $all ) );
 	}
 
 	public static function family_relations( WP_REST_Request $request ) {
