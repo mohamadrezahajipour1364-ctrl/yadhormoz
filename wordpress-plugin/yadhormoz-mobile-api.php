@@ -196,6 +196,17 @@ final class YadHormoz_Mobile_API {
 
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/member/notes/(?P<id>\\d+)/reply',
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'reply_member_note' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/notes/(?P<id>\\d+)',
+			array( 'methods' => WP_REST_Server::DELETABLE, 'callback' => array( __CLASS__, 'delete_member_note' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/member/collaboration-requests',
 			array(
 				array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_collaboration_requests' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) ),
@@ -575,6 +586,33 @@ final class YadHormoz_Mobile_API {
 		}
 		$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
 		return rest_ensure_response( array( 'ok' => true, 'message' => 'نسبت حذف شد.' ) );
+	}
+
+	public static function reply_member_note( WP_REST_Request $request ) {
+		$note_id = absint( $request['id'] );
+		$note = get_post( $note_id );
+		$memorial_id = absint( get_post_meta( $note_id, '_vcmmp_memorial_id', true ) );
+		$user_id = get_current_user_id();
+		if ( ! $note || 'vcm_memorial_note' !== $note->post_type || ! $memorial_id || (int) get_post_field( 'post_author', $memorial_id ) !== $user_id ) {
+			return new WP_Error( 'note_reply_forbidden', 'فقط صاحب صفحه می‌تواند به این دل‌نوشته پاسخ دهد.', array( 'status' => 403 ) );
+		}
+		$kind = sanitize_key( (string) $request->get_param( 'reply_kind' ) );
+		$reply = 'thanks' === $kind ? 'از پیام محبت‌آمیز شما صمیمانه سپاسگزاریم.' : sanitize_textarea_field( (string) $request->get_param( 'reply' ) );
+		if ( '' === $reply ) { return new WP_Error( 'note_reply_required', 'متن پاسخ را وارد کنید.', array( 'status' => 400 ) ); }
+		update_post_meta( $note_id, '_vcmmp_owner_reply', $reply );
+		update_post_meta( $note_id, '_vcmmp_owner_reply_date', current_time( 'mysql' ) );
+		return rest_ensure_response( array( 'ok' => true, 'message' => 'پاسخ شما ثبت شد.' ) );
+	}
+
+	public static function delete_member_note( WP_REST_Request $request ) {
+		$note_id = absint( $request['id'] );
+		$note = get_post( $note_id );
+		$memorial_id = absint( get_post_meta( $note_id, '_vcmmp_memorial_id', true ) );
+		if ( ! $note || 'vcm_memorial_note' !== $note->post_type || ! self::member_can_manage_memorial( $memorial_id, get_current_user_id() ) ) {
+			return new WP_Error( 'note_delete_forbidden', 'اجازه حذف این دل‌نوشته را ندارید.', array( 'status' => 403 ) );
+		}
+		wp_trash_post( $note_id );
+		return rest_ensure_response( array( 'ok' => true, 'message' => 'دل‌نوشته حذف شد.' ) );
 	}
 
 	private static function collaboration_request_payload( $request_post, $direction ) {
@@ -1366,6 +1404,13 @@ final class YadHormoz_Mobile_API {
 		) );
 	}
 
+	private static function request_user_owns_post( WP_REST_Request $request, $post_id ) {
+		$authorization = (string) $request->get_header( 'authorization' );
+		if ( ! preg_match( '/^Bearer\\s+([A-Za-z0-9._-]+)$/', $authorization, $matches ) ) { return false; }
+		$user_id = self::validate_mobile_token( $matches[1] );
+		return $user_id > 0 && (int) get_post_field( 'post_author', $post_id ) === (int) $user_id;
+	}
+
 	/** Return only published memorial information for the native detail screen. */
 	public static function memorial_detail( WP_REST_Request $request ) {
 		$id = absint( $request->get_param( 'id' ) );
@@ -1401,6 +1446,7 @@ final class YadHormoz_Mobile_API {
 		$notes = array();
 		foreach ( $notes_query->posts as $note ) {
 			$notes[] = array(
+				'id' => (int) $note->ID,
 				'name' => get_the_title( $note ),
 				'body' => wp_strip_all_tags( $note->post_content ),
 				'relation' => sanitize_text_field( (string) get_post_meta( $note->ID, '_vcmmp_relation', true ) ),
@@ -1415,6 +1461,7 @@ final class YadHormoz_Mobile_API {
 			'bio' => sanitize_textarea_field( (string) get_post_meta( $id, '_vcmmp_bio', true ) ),
 			'content' => wp_strip_all_tags( strip_shortcodes( (string) $post->post_content ) ),
 			'post_type' => $post->post_type,
+			'is_owner' => self::request_user_owns_post( $request, $post->ID ),
 			'burial_lat' => (string) get_post_meta( $id, '_vcmmp_burial_lat', true ),
 			'burial_lng' => (string) get_post_meta( $id, '_vcmmp_burial_lng', true ),
 			'fatiha_count' => absint( get_post_meta( $id, '_vcmmp_fatiha_count', true ) ),
