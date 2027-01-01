@@ -555,6 +555,9 @@ class _HomePageState extends State<HomePage> {
           await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'people', title: label)));
         } else if (label.contains('یادبود') || label.contains('متوفی')) {
           await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'memorials', title: label)));
+        } else if (label.contains('ثبت اعلامیه') || label.contains('اعلامیه‌های من')) {
+          if (authToken == null) { await showAccountDialog(); }
+          else { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAnnouncementsPage(token: authToken!))); }
         } else if (label.contains('اعلامیه') || label.contains('مراسم')) {
           await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'announcements', title: label)));
         } else if (label.contains('تبلیغ')) {
