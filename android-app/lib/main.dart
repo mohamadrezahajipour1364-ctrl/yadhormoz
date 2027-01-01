@@ -363,6 +363,7 @@ class _HomePageState extends State<HomePage> {
     final settingKey = key == 'advertisements' ? 'show_advertisements' : 'show_$key';
     if (!enabled(settingKey)) return const SizedBox.shrink();
     final data = items(key);
+    final intro = mapValue('section_texts')[key]?.toString() ?? '';
     if (data.isEmpty) {
       if (key == 'people') {
         return Padding(
@@ -370,7 +371,7 @@ class _HomePageState extends State<HomePage> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(title, style: const TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            const Text('هنوز چهره‌ای در آرشیو منتشر نشده است. شما هم می‌توانید یک چهره ماندگار را معرفی کنید.', style: TextStyle(color: Colors.white70, height: 1.7)),
+            Text(intro.isNotEmpty ? intro : 'هنوز چهره‌ای در آرشیو منتشر نشده است. شما هم می‌توانید یک چهره ماندگار را معرفی کنید.', style: const TextStyle(color: Colors.white70, height: 1.7)),
           ]),
         );
       }
@@ -385,6 +386,10 @@ class _HomePageState extends State<HomePage> {
           Expanded(child: Text(title, style: const TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold))),
           TextButton(onPressed: () => openArchive(key, title), child: const Text('همه موارد')),
         ]),
+        if (intro.isNotEmpty) Padding(
+          padding: const EdgeInsets.only(top: 5, bottom: 8),
+          child: Text(intro, style: const TextStyle(color: Colors.white70, height: 1.6)),
+        ),
         const SizedBox(height: 12),
         GridView.builder(
           shrinkWrap: true,
