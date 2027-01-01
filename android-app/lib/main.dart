@@ -977,6 +977,8 @@ class _PersonSuggestionPageState extends State<PersonSuggestionPage> {
   int? category;
   bool permission = true;
   bool sending = false;
+  XFile? portraitImage;
+  XFile? gravestoneImage;
 
   @override
   void initState() { super.initState(); schemaRequest = loadSchema(); }
@@ -1004,21 +1006,23 @@ class _PersonSuggestionPageState extends State<PersonSuggestionPage> {
     try {
       final headers = <String, String>{'Content-Type': 'application/json; charset=utf-8'};
       if (widget.token != null && widget.token!.isNotEmpty) headers['Authorization'] = 'Bearer ${widget.token}';
-      final response = await http.post(
-        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/people'),
-        headers: headers,
-        body: jsonEncode({
-          'person_name': name.text.trim(),
-          'person_category': category,
-          'title_prefix': prefix.text,
-          'custom_fields': fields.map((key, controller) => MapEntry(key, controller.text.trim())),
-          'person_source': source.text.trim(),
-          'submitter_name': submitter.text.trim(),
-          'submitter_contact': contact.text.trim(),
-          'person_permission': permission,
-          'website': '',
-        }),
-      ).timeout(const Duration(seconds: 30));
+      final request = http.MultipartRequest('POST', Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/people'));
+      request.headers.addAll(headers);
+      request.fields.addAll({
+        'person_name': name.text.trim(),
+        'person_category': category.toString(),
+        'title_prefix': prefix.text,
+        'custom_fields': jsonEncode(fields.map((key, controller) => MapEntry(key, controller.text.trim()))),
+        'person_source': source.text.trim(),
+        'submitter_name': submitter.text.trim(),
+        'submitter_contact': contact.text.trim(),
+        'person_permission': permission ? '1' : '0',
+        'website': '',
+      });
+      if (portraitImage != null) request.files.add(await http.MultipartFile.fromPath('portrait', portraitImage!.path));
+      if (gravestoneImage != null) request.files.add(await http.MultipartFile.fromPath('gravestone', gravestoneImage!.path));
+      final streamed = await request.send().timeout(const Duration(seconds: 90));
+      final response = await http.Response.fromStream(streamed);
       final data = jsonDecode(utf8.decode(response.bodyBytes));
       if (response.statusCode >= 300 || data is! Map || data['ok'] != true) {
         throw Exception(data is Map ? data['message'] ?? 'ثبت معرفی انجام نشد.' : 'ثبت معرفی انجام نشد.');
@@ -1085,6 +1089,23 @@ class _PersonSuggestionPageState extends State<PersonSuggestionPage> {
                 ),
               );
             }),
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              onPressed: sending ? null : () async {
+                final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1800);
+                if (picked != null) setState(() => portraitImage = picked);
+              },
+              icon: const Icon(Icons.person_outline),
+              label: Text(portraitImage == null ? 'انتخاب تصویر چهره (اختیاری)' : portraitImage!.name),
+            ),
+            OutlinedButton.icon(
+              onPressed: sending ? null : () async {
+                final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1800);
+                if (picked != null) setState(() => gravestoneImage = picked);
+              },
+              icon: const Icon(Icons.image_outlined),
+              label: Text(gravestoneImage == null ? 'انتخاب تصویر سنگ مزار (اختیاری)' : gravestoneImage!.name),
+            ),
             const SizedBox(height: 6),
             TextField(controller: source, decoration: const InputDecoration(labelText: 'منبع یا مستندات اطلاعات (اختیاری)', border: OutlineInputBorder())),
             if (widget.token == null) ...[
