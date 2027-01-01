@@ -39,7 +39,10 @@ jobs:
         run: flutter pub get
 
       - name: Analyze Flutter source
-        run: flutter analyze
+        run: flutter analyze lib test
+
+      - name: Run Flutter tests
+        run: flutter test
 
       - name: Build debug APK
         run: flutter build apk --debug
