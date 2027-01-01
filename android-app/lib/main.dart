@@ -677,7 +677,29 @@ class _HomePageState extends State<HomePage> {
                   Navigator.pop(context);
                   final objectType = entry['object']?.toString() ?? '';
                   final objectId = int.tryParse(entry['object_id']?.toString() ?? '') ?? 0;
-                  if ((objectType == 'page' || objectType == 'post') && objectId > 0) {
+                  final label = entry['title']?.toString() ?? '';
+                  if (label.contains('ثبت') && (label.contains('متوفی') || label.contains('یادبود'))) {
+                    if (authToken == null) { showAccountDialog(); }
+                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => CreateMemorialPage(token: authToken!))); }
+                  } else if (label.contains('معرفی') && label.contains('چهره')) {
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => PersonSuggestionPage(token: authToken)));
+                  } else if (label.contains('تبلیغ')) {
+                    if (authToken == null) { showAccountDialog(); }
+                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAdsPage(token: authToken!))); }
+                  } else if (label.contains('پشتیبانی') || label.contains('تیکت')) {
+                    if (authToken == null) { showAccountDialog(); }
+                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportTicketsPage(token: authToken!))); }
+                  } else if (label.contains('نسبت خانوادگی')) {
+                    if (authToken == null) { showAccountDialog(); }
+                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => FamilyRelationsPage(token: authToken!))); }
+                  } else if (label.contains('همکاری')) {
+                    if (authToken == null) { showAccountDialog(); }
+                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => CollaborationRequestsPage(token: authToken!))); }
+                  } else if (label.contains('جستجو')) {
+                    showSearchDialog();
+                  } else if (label.contains('پنل') || label.contains('حساب کاربری')) {
+                    showAccountDialog();
+                  } else if ((objectType == 'page' || objectType == 'post') && objectId > 0) {
                     Navigator.of(context).push(MaterialPageRoute(builder: (_) => ContentDetailPage(id: objectId)));
                   } else if ((objectType == 'vcm_memorial' || objectType == 'vcmmp_person') && objectId > 0) {
                     Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialDetailPage(id: objectId, token: authToken)));
