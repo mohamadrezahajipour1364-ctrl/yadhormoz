@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Yad Hormoz Mobile API
  * Description: REST API bridge for the native Yad Hormoz app, using the existing WordPress data and theme settings.
- * Version: 0.2.0
+ * Version: 0.3.0
  * Author: Yad Hormoz
  * Requires PHP: 7.4
  * Text Domain: yadhormoz-mobile-api
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class YadHormoz_Mobile_API {
-	const VERSION = '0.2.0';
+	const VERSION = '0.3.0';
 	const REST_NAMESPACE = 'yadhormoz-mobile/v1';
 
 	public static function init() {
@@ -146,6 +146,17 @@ final class YadHormoz_Mobile_API {
 				),
 			)
 		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/memorials/(?P<id>\\d+)/images',
+			array(
+				'methods' => WP_REST_Server::CREATABLE,
+				'callback' => array( __CLASS__, 'upload_memorial_images' ),
+				'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
+				'args' => array( 'id' => array( 'sanitize_callback' => 'absint' ) ),
+			)
+		);
+
 		register_rest_route(
 			self::REST_NAMESPACE,
 			'/member/memorials/(?P<id>\\d+)/transfer',
@@ -322,6 +333,51 @@ final class YadHormoz_Mobile_API {
 			'memorial_titles' => array_values( array_map( 'sanitize_text_field', (array) $settings['memorial_titles'] ) ),
 			'fields' => $fields,
 		) );
+	}
+
+	/** Upload memorial portrait and gravestone images using the same WordPress media handlers as the VCM form. */
+	public static function upload_memorial_images( WP_REST_Request $request ) {
+		$user_id = get_current_user_id();
+		$id = absint( $request->get_param( 'id' ) );
+		$post = get_post( $id );
+		if ( ! $user_id || ! in_array( 'vcm_member', (array) wp_get_current_user()->roles, true ) ) {
+			return new WP_Error( 'member_only', 'این عملیات فقط برای اعضای آرامستان مجاز است.', array( 'status' => 403 ) );
+		}
+		if ( ! $post || 'vcm_memorial' !== $post->post_type || (int) $post->post_author !== $user_id ) {
+			return new WP_Error( 'memorial_forbidden', 'این صفحه متعلق به حساب شما نیست.', array( 'status' => 403 ) );
+		}
+		$files = $request->get_file_params();
+		$allowed = array( 'portrait', 'gravestone' );
+		$uploaded = array();
+		foreach ( $allowed as $field ) {
+			if ( empty( $files[$field] ) || empty( $files[$field]['name'] ) ) { continue; }
+			$file = $files[$field];
+			if ( ! empty( $file['error'] ) ) {
+				return new WP_Error( 'upload_error', 'بارگذاری تصویر با خطا روبه‌رو شد.', array( 'status' => 400 ) );
+			}
+			if ( empty( $file['size'] ) || (int) $file['size'] > 8 * MB_IN_BYTES ) {
+				return new WP_Error( 'image_size', 'حجم هر تصویر باید حداکثر ۸ مگابایت باشد.', array( 'status' => 400 ) );
+			}
+			$checked = wp_check_filetype_and_ext( $file['tmp_name'], $file['name'] );
+			if ( empty( $checked['type'] ) || 0 !== strpos( $checked['type'], 'image/' ) || ! in_array( $checked['type'], array( 'image/jpeg', 'image/png', 'image/webp', 'image/gif' ), true ) ) {
+				return new WP_Error( 'image_type', 'فقط تصویرهای JPG، PNG، WEBP یا GIF مجاز هستند.', array( 'status' => 400 ) );
+			}
+		}
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		foreach ( $allowed as $field ) {
+			if ( empty( $files[$field] ) || empty( $files[$field]['name'] ) ) { continue; }
+			$attachment_id = media_handle_upload( $field, $id );
+			if ( is_wp_error( $attachment_id ) ) { return $attachment_id; }
+			if ( 'portrait' === $field ) {
+				set_post_thumbnail( $id, $attachment_id );
+			} else {
+				update_post_meta( $id, '_vcmmp_gravestone_id', (int) $attachment_id );
+			}
+			$uploaded[$field] = wp_get_attachment_image_url( $attachment_id, 'large' );
+		}
+		return rest_ensure_response( array( 'ok' => true, 'uploaded' => $uploaded, 'message' => 'تصاویر صفحه یادبود بارگذاری شدند.' ) );
 	}
 
 	/** List only the authenticated member's own memorial pages. */
