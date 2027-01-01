@@ -1137,6 +1137,35 @@ class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
     }
     return data['items'] is List ? (data['items'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : [];
   }
+  Future<void> deleteMemorial(Map<String, dynamic> item) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف صفحه یادبود'),
+        content: Text('صفحه «${item['title'] ?? ''}» و اطلاعات وابسته آن حذف شود؟ این کار برگشت‌پذیر نیست.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف دائمی')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      final response = await http.delete(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials/${item['id']}'),
+        headers: {'Authorization': 'Bearer ${widget.token}'},
+      );
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) {
+        throw Exception(data is Map ? data['message'] ?? 'حذف صفحه انجام نشد.' : 'حذف صفحه انجام نشد.');
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(data['message']?.toString() ?? 'صفحه حذف شد.')));
+      if (mounted) setState(() { request = load(); });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
   Future<void> openTransfer(Map<String, dynamic> item) async {
     try {
       final response = await http.get(
@@ -1183,24 +1212,32 @@ class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
                 leading: const Icon(Icons.favorite_outline, color: Color(0xFFC9953F)),
                 title: Text(item['title']?.toString() ?? ''),
                 subtitle: Text(status),
-                trailing: payment == 'review'
-                    ? const Icon(Icons.hourglass_top, color: Colors.orangeAccent)
-                    : payment == 'unpaid' || payment == 'rejected'
-                        ? IconButton(
-                            tooltip: 'ثبت یا ارسال مجدد اطلاعات پرداخت',
-                            icon: const Icon(Icons.payments_outlined, color: Color(0xFFF1C979)),
-                            onPressed: () => openTransfer(item),
-                          )
-                        : IconButton(
-                            tooltip: 'ویرایش صفحه',
-                            icon: const Icon(Icons.edit_outlined, color: Color(0xFFC9953F)),
-                            onPressed: () async {
-                              await Navigator.of(context).push(MaterialPageRoute(
-                                builder: (_) => CreateMemorialPage(token: widget.token, memorialId: int.tryParse(item['id'].toString())),
-                              ));
-                              if (mounted) setState(() { request = load(); });
-                            },
-                          ),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (payment == 'review')
+                    const Icon(Icons.hourglass_top, color: Colors.orangeAccent)
+                  else if (payment == 'unpaid' || payment == 'rejected')
+                    IconButton(
+                      tooltip: 'ثبت یا ارسال مجدد اطلاعات پرداخت',
+                      icon: const Icon(Icons.payments_outlined, color: Color(0xFFF1C979)),
+                      onPressed: () => openTransfer(item),
+                    )
+                  else
+                    IconButton(
+                      tooltip: 'ویرایش صفحه',
+                      icon: const Icon(Icons.edit_outlined, color: Color(0xFFC9953F)),
+                      onPressed: () async {
+                        await Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => CreateMemorialPage(token: widget.token, memorialId: int.tryParse(item['id'].toString())),
+                        ));
+                        if (mounted) setState(() { request = load(); });
+                      },
+                    ),
+                  IconButton(
+                    tooltip: 'حذف صفحه',
+                    icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                    onPressed: () => deleteMemorial(item),
+                  ),
+                ]),
                 onTap: item['status'] == 'publish' ? () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => MemorialDetailPage(id: int.tryParse(item['id'].toString()) ?? 0, token: widget.token),
                 )) : null,
