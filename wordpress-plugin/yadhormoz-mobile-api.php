@@ -1352,7 +1352,8 @@ final class YadHormoz_Mobile_API {
 
 	private static function background_music_data() {
 		$options = wp_parse_args( get_option( 'vcm_bgm_options', array() ), array( 'enabled' => 1, 'audio_id' => 0, 'volume' => 25, 'button_text' => 'موسیقی یاد هرمز' ) );
-		$audio_id = absint( get_option( 'vcm_bgm_audio_id', $options['audio_id'] ?? 0 ) );
+		$audio_id = absint( get_option( 'vcm_bgm_audio_id', 0 ) );
+		if ( ! $audio_id ) { $audio_id = absint( $options['audio_id'] ?? 0 ); }
 		$url = $audio_id ? wp_get_attachment_url( $audio_id ) : '';
 		return array(
 			'enabled' => ! empty( $options['enabled'] ) && ! empty( $url ),
