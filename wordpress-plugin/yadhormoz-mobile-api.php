@@ -91,6 +91,16 @@ final class YadHormoz_Mobile_API {
 		);
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/member/password',
+			array(
+				'methods' => WP_REST_Server::CREATABLE,
+				'callback' => array( __CLASS__, 'change_member_password' ),
+				'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
+			)
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/member/profile',
 			array(
 				'methods' => WP_REST_Server::CREATABLE,
@@ -457,6 +467,30 @@ final class YadHormoz_Mobile_API {
 			'phone' => (string) get_user_meta( $user->ID, 'vcm_phone', true ),
 			'avatar' => (string) get_avatar_url( $user->ID ),
 		);
+	}
+
+	/** Change a member password using the VCM portal's current-password rules. */
+	public static function change_member_password( WP_REST_Request $request ) {
+		$user = wp_get_current_user();
+		if ( ! $user->exists() || ! in_array( 'vcm_member', (array) $user->roles, true ) ) {
+			return new WP_Error( 'member_only', 'این بخش فقط برای اعضای آرامستان مجاز است.', array( 'status' => 403 ) );
+		}
+		$current = (string) $request->get_param( 'current_password' );
+		$new = (string) $request->get_param( 'new_password' );
+		$confirm = (string) $request->get_param( 'confirm_password' );
+		if ( ! wp_check_password( $current, $user->user_pass, $user->ID ) ) {
+			return new WP_Error( 'wrong_current_password', 'رمز عبور فعلی صحیح نیست.', array( 'status' => 400 ) );
+		}
+		if ( strlen( $new ) < 8 ) {
+			return new WP_Error( 'weak_password', 'رمز عبور جدید باید حداقل ۸ نویسه باشد.', array( 'status' => 400 ) );
+		}
+		if ( $new !== $confirm ) {
+			return new WP_Error( 'password_mismatch', 'تکرار رمز عبور با رمز جدید مطابقت ندارد.', array( 'status' => 400 ) );
+		}
+		wp_set_password( $new, $user->ID );
+		delete_user_meta( $user->ID, '_yhm_mobile_token_hash' );
+		delete_user_meta( $user->ID, '_yhm_mobile_token_expires' );
+		return rest_ensure_response( array( 'ok' => true, 'message' => 'رمز عبور تغییر کرد. لطفاً دوباره وارد حساب شوید.' ) );
 	}
 
 	/** Update the same profile fields exposed by the VCM member portal. */
