@@ -790,6 +790,7 @@ final class YadHormoz_Mobile_API {
 			'gravestone' => ( absint( get_post_meta( $id, '_vcmmp_gravestone_id', true ) ) ? wp_get_attachment_image_url( absint( get_post_meta( $id, '_vcmmp_gravestone_id', true ) ), 'large' ) : '' ),
 			'status' => $post->post_status,
 			'payment_status' => (string) get_post_meta( $id, '_vcmmp_payment_status', true ),
+			'image_package' => (string) get_post_meta( $id, '_vcmmp_image_package', true ),
 		) );
 	}
 
