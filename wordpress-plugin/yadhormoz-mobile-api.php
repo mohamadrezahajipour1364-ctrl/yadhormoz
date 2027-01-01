@@ -50,6 +50,44 @@ final class YadHormoz_Mobile_API {
 			)
 		);
 
+
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/auth/register',
+			array(
+				'methods' => WP_REST_Server::CREATABLE,
+				'callback' => array( __CLASS__, 'register_member' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/auth/login',
+			array(
+				'methods' => WP_REST_Server::CREATABLE,
+				'callback' => array( __CLASS__, 'login_member' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/auth/me',
+			array(
+				'methods' => WP_REST_Server::READABLE,
+				'callback' => array( __CLASS__, 'current_member' ),
+				'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/auth/logout',
+			array(
+				'methods' => WP_REST_Server::CREATABLE,
+				'callback' => array( __CLASS__, 'logout_member' ),
+				'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
+			)
+		);
+
 		register_rest_route(
 			self::REST_NAMESPACE,
 			'/status',
@@ -58,6 +96,144 @@ final class YadHormoz_Mobile_API {
 				'callback'            => array( __CLASS__, 'status' ),
 				'permission_callback' => '__return_true',
 			)
+		);
+	}
+
+
+	/** Create a member using the same required fields and role as the VCM portal. */
+	public static function register_member( WP_REST_Request $request ) {
+		$name = sanitize_text_field( (string) $request->get_param( 'display_name' ) );
+		$email = sanitize_email( (string) $request->get_param( 'email' ) );
+		$username = sanitize_user( (string) $request->get_param( 'username' ), true );
+		$password = (string) $request->get_param( 'password' );
+
+		if ( ! $name || ! $email || ! $username || strlen( $password ) < 8 ) {
+			return new WP_Error( 'invalid_registration', 'نام، ایمیل، نام کاربری و رمز عبور حداقل ۸ نویسه‌ای لازم است.', array( 'status' => 400 ) );
+		}
+		if ( ! is_email( $email ) ) {
+			return new WP_Error( 'invalid_email', 'نشانی ایمیل معتبر نیست.', array( 'status' => 400 ) );
+		}
+		if ( username_exists( $username ) || email_exists( $email ) ) {
+			return new WP_Error( 'account_exists', 'نام کاربری یا ایمیل قبلاً ثبت شده است.', array( 'status' => 409 ) );
+		}
+
+		$role = get_role( 'vcm_member' ) ? 'vcm_member' : get_option( 'default_role', 'subscriber' );
+		$user_id = wp_insert_user( array(
+			'user_login' => $username,
+			'user_pass' => $password,
+			'user_email' => $email,
+			'display_name' => $name,
+			'role' => $role,
+		) );
+		if ( is_wp_error( $user_id ) ) {
+			return new WP_Error( 'registration_failed', 'ثبت‌نام انجام نشد. دوباره تلاش کنید.', array( 'status' => 500 ) );
+		}
+		$user = get_user_by( 'id', $user_id );
+		$token = self::issue_mobile_token( $user_id );
+		return new WP_REST_Response( array(
+			'ok' => true,
+			'token' => $token,
+			'user' => self::member_payload( $user ),
+		), 201 );
+	}
+
+	/** Authenticate against WordPress credentials; rate-limit repeated failures. */
+	public static function login_member( WP_REST_Request $request ) {
+		$login = sanitize_text_field( (string) $request->get_param( 'login' ) );
+		$password = (string) $request->get_param( 'password' );
+		if ( '' === $login || '' === $password ) {
+			return new WP_Error( 'credentials_required', 'نام کاربری و رمز عبور را وارد کنید.', array( 'status' => 400 ) );
+		}
+
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : 'unknown';
+		$rate_key = 'yhm_login_' . md5( strtolower( $login ) . '|' . $ip );
+		$attempts = (int) get_transient( $rate_key );
+		if ( $attempts >= 8 ) {
+			return new WP_Error( 'too_many_attempts', 'تعداد تلاش‌ها زیاد است. چند دقیقه دیگر دوباره امتحان کنید.', array( 'status' => 429 ) );
+		}
+
+		$user = is_email( $login ) ? get_user_by( 'email', $login ) : get_user_by( 'login', $login );
+		$creds = array(
+			'user_login' => $user ? $user->user_login : $login,
+			'user_password' => $password,
+			'remember' => false,
+		);
+		$authenticated = wp_authenticate( $creds['user_login'], $creds['user_password'] );
+		if ( is_wp_error( $authenticated ) ) {
+			set_transient( $rate_key, $attempts + 1, 15 * MINUTE_IN_SECONDS );
+			return new WP_Error( 'invalid_credentials', 'نام کاربری یا رمز عبور صحیح نیست.', array( 'status' => 401 ) );
+		}
+		delete_transient( $rate_key );
+		$token = self::issue_mobile_token( $authenticated->ID );
+		return rest_ensure_response( array(
+			'ok' => true,
+			'token' => $token,
+			'user' => self::member_payload( $authenticated ),
+		) );
+	}
+
+	/** Validate a revocable, expiring bearer token without exposing WordPress cookies. */
+	public static function require_mobile_token( $request ) {
+		$header = (string) $request->get_header( 'authorization' );
+		if ( ! preg_match( '/^Bearer\\s+([A-Za-z0-9._-]+)$/', $header, $matches ) ) {
+			return new WP_Error( 'authentication_required', 'برای ادامه وارد حساب کاربری شوید.', array( 'status' => 401 ) );
+		}
+		$token = $matches[1];
+		$user_id = self::validate_mobile_token( $token );
+		if ( ! $user_id ) {
+			return new WP_Error( 'invalid_token', 'نشست ورود معتبر نیست؛ دوباره وارد شوید.', array( 'status' => 401 ) );
+		}
+		wp_set_current_user( $user_id );
+		return true;
+	}
+
+	private static function issue_mobile_token( $user_id ) {
+		$token = bin2hex( random_bytes( 32 ) );
+		update_user_meta( $user_id, '_yhm_mobile_token_hash', hash( 'sha256', $token ) );
+		update_user_meta( $user_id, '_yhm_mobile_token_expires', time() + ( 30 * DAY_IN_SECONDS ) );
+		return $token;
+	}
+
+	private static function validate_mobile_token( $token ) {
+		$users = get_users( array(
+			'meta_key' => '_yhm_mobile_token_hash',
+			'meta_value' => hash( 'sha256', $token ),
+			'number' => 1,
+			'fields' => 'ID',
+		) );
+		if ( empty( $users ) ) {
+			return 0;
+		}
+		$user_id = (int) $users[0];
+		$expires = (int) get_user_meta( $user_id, '_yhm_mobile_token_expires', true );
+		if ( $expires < time() ) {
+			delete_user_meta( $user_id, '_yhm_mobile_token_hash' );
+			delete_user_meta( $user_id, '_yhm_mobile_token_expires' );
+			return 0;
+		}
+		return $user_id;
+	}
+
+	public static function current_member( WP_REST_Request $request ) {
+		$user = wp_get_current_user();
+		return rest_ensure_response( array( 'ok' => true, 'user' => self::member_payload( $user ) ) );
+	}
+
+	public static function logout_member( WP_REST_Request $request ) {
+		$user_id = get_current_user_id();
+		delete_user_meta( $user_id, '_yhm_mobile_token_hash' );
+		delete_user_meta( $user_id, '_yhm_mobile_token_expires' );
+		return rest_ensure_response( array( 'ok' => true, 'message' => 'از حساب خارج شدید.' ) );
+	}
+
+	private static function member_payload( $user ) {
+		return array(
+			'id' => (int) $user->ID,
+			'username' => $user->user_login,
+			'name' => $user->display_name,
+			'email' => $user->user_email,
+			'phone' => (string) get_user_meta( $user->ID, 'vcm_phone', true ),
+			'avatar' => (string) get_avatar_url( $user->ID ),
 		);
 	}
 
