@@ -150,6 +150,7 @@ class _HomePageState extends State<HomePage> {
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken ?? ''))); }, child: const Text('صفحات یادبود من')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportTicketsPage(token: authToken ?? ''))); }, child: const Text('تیکت‌های پشتیبانی')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => FamilyRelationsPage(token: authToken ?? ''))); }, child: const Text('نسبت‌های خانوادگی')),
+          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => CollaborationRequestsPage(token: authToken ?? ''))); }, child: const Text('درخواست‌های همکاری')),
           TextButton(onPressed: () { Navigator.pop(ctx); logout(); }, child: const Text('خروج از حساب')),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
         ],
@@ -333,7 +334,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> openItem(Map<String, dynamic> item) async {
     if ((item['post_type'] == 'vcm_memorial' || item['post_type'] == 'vcmmp_person') && item['id'] != null) {
       await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => MemorialDetailPage(id: int.tryParse(item['id'].toString()) ?? 0),
+        builder: (_) => MemorialDetailPage(id: int.tryParse(item['id'].toString()) ?? 0, token: authToken),
       ));
       return;
     }
@@ -724,8 +725,9 @@ class _ContentDetailPageState extends State<ContentDetailPage> {
 }
 
 class MemorialDetailPage extends StatefulWidget {
-  const MemorialDetailPage({super.key, required this.id});
+  const MemorialDetailPage({super.key, required this.id, this.token});
   final int id;
+  final String? token;
 
   @override
   State<MemorialDetailPage> createState() => _MemorialDetailPageState();
@@ -750,6 +752,27 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
       throw Exception(data is Map ? (data['message'] ?? 'صفحه یادبود دریافت نشد.') : 'خطا در دریافت اطلاعات');
     }
     return Map<String, dynamic>.from(data);
+  }
+
+  Future<void> requestCollaboration() async {
+    if (widget.token == null || widget.token!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('برای درخواست همکاری ابتدا وارد حساب شوید.')));
+      return;
+    }
+    try {
+      final response = await http.post(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/collaboration-requests'),
+        headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json'},
+        body: jsonEncode({'memorial_id': widget.id}),
+      );
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) {
+        throw Exception(data is Map ? data['message'] ?? 'ارسال درخواست انجام نشد.' : 'ارسال درخواست انجام نشد.');
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(data['message']?.toString() ?? 'درخواست همکاری ارسال شد.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
   }
 
   Future<void> giveFatiha() async {
@@ -855,6 +878,8 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
             FilledButton.icon(onPressed: giveFatiha, icon: const Icon(Icons.volunteer_activism), label: const Text('قرائت فاتحه')),
             const SizedBox(height: 8),
             OutlinedButton.icon(onPressed: writeNote, icon: const Icon(Icons.edit_note), label: const Text('ثبت دل‌نوشته')),
+            if (widget.token != null && data['post_type'] == 'vcm_memorial')
+              OutlinedButton.icon(onPressed: requestCollaboration, icon: const Icon(Icons.group_add_outlined), label: const Text('درخواست همکاری در این صفحه')),
             if (notes.isNotEmpty) ...[
               const Padding(padding: EdgeInsets.only(top: 18, bottom: 8), child: Text('دل‌نوشته‌ها', style: TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold))),
               ...notes.map((n) => Card(color: const Color(0xFF151410), child: Padding(
@@ -1118,7 +1143,7 @@ class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
                             },
                           ),
                 onTap: item['status'] == 'publish' ? () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => MemorialDetailPage(id: int.tryParse(item['id'].toString()) ?? 0),
+                  builder: (_) => MemorialDetailPage(id: int.tryParse(item['id'].toString()) ?? 0, token: widget.token),
                 )) : null,
               ));
             },
@@ -1600,6 +1625,103 @@ class _TicketDetailPageState extends State<TicketDetailPage>{
     }
   }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گفت‌وگوی پشتیبانی'),actions:[if(data!=null) IconButton(tooltip:(data!['ticket']?['status']?.toString()=='closed')?'بازگشایی تیکت':'بستن تیکت',onPressed:toggleStatus,icon:Icon(data!['ticket']?['status']?.toString()=='closed'?Icons.lock_open_outlined:Icons.lock_outline))]),body:loading?const Center(child:CircularProgressIndicator()):data==null?const Center(child:Text('تیکت در دسترس نیست')):Column(children:[Expanded(child:ListView(padding:const EdgeInsets.all(14),children:[Text(data!['ticket']?['subject']?.toString()??'',style:Theme.of(context).textTheme.titleLarge),...(data!['messages'] as List? ?? []).map((m)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['sender_role']=='admin'?'پشتیبانی':'شما',style:const TextStyle(color:Color(0xFFF1C979))),const SizedBox(height:6),Text(m['message']?.toString()??''),if((m['attachment_url']??'').toString().isNotEmpty)TextButton.icon(onPressed:()=>launchUrl(Uri.parse(m['attachment_url'].toString()),mode:LaunchMode.externalApplication),icon:const Icon(Icons.attach_file),label:const Text('مشاهده پیوست'))]))))])),Padding(padding:const EdgeInsets.all(12),child:Row(children:[Expanded(child:TextField(controller:reply,decoration:InputDecoration(hintText:replyAttachment==null?'پاسخ شما':'پاسخ شما • ${replyAttachment!.name}'))),IconButton(tooltip:'افزودن تصویر',onPressed:()async{final picked=await ImagePicker().pickImage(source:ImageSource.gallery,imageQuality:85,maxWidth:1800);if(picked!=null&&mounted)setState(()=>replyAttachment=picked);},icon:const Icon(Icons.attach_file,color:Color(0xFFF1C979))),IconButton(onPressed:send,icon:const Icon(Icons.send,color:Color(0xFFF1C979)))]))]));
+}
+
+class CollaborationRequestsPage extends StatefulWidget {
+  const CollaborationRequestsPage({super.key, required this.token});
+  final String token;
+  @override
+  State<CollaborationRequestsPage> createState() => _CollaborationRequestsPageState();
+}
+
+class _CollaborationRequestsPageState extends State<CollaborationRequestsPage> {
+  bool loading = true;
+  String error = '';
+  List<Map<String, dynamic>> incoming = [];
+  List<Map<String, dynamic>> outgoing = [];
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load() async {
+    setState(() { loading = true; error = ''; });
+    try {
+      final response = await http.get(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/collaboration-requests'),
+        headers: {'Authorization': 'Bearer ${widget.token}'},
+      );
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
+        throw Exception(data is Map ? data['message'] ?? 'دریافت درخواست‌ها ناموفق بود.' : 'دریافت درخواست‌ها ناموفق بود.');
+      }
+      incoming = (data['incoming'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      outgoing = (data['outgoing'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    } catch (e) {
+      error = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> review(Map<String, dynamic> item, String decision) async {
+    try {
+      final response = await http.post(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/collaboration-requests/${item['id']}/review'),
+        headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json'},
+        body: jsonEncode({'decision': decision}),
+      );
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) {
+        throw Exception(data is Map ? data['message'] ?? 'ثبت تصمیم انجام نشد.' : 'ثبت تصمیم انجام نشد.');
+      }
+      await load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
+  String statusText(String status) => switch (status) {
+    'pending' => 'در انتظار بررسی',
+    'approved' => 'تأیید شده',
+    'rejected' => 'رد شده',
+    _ => status,
+  };
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('درخواست‌های همکاری'), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))]),
+      body: loading ? const Center(child: CircularProgressIndicator()) : error.isNotEmpty
+        ? Center(child: Text(error))
+        : RefreshIndicator(
+            onRefresh: load,
+            child: ListView(padding: const EdgeInsets.all(14), children: [
+              const Text('درخواست‌های دریافتی', style: TextStyle(color: Color(0xFFF1C979), fontSize: 18, fontWeight: FontWeight.bold)),
+              if (incoming.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('درخواستی برای صفحات شما وجود ندارد.')),
+              ...incoming.map((item) => Card(child: ListTile(
+                title: Text(item['memorial_title']?.toString() ?? ''),
+                subtitle: Text('درخواست‌کننده: ${item['requester_name'] ?? ''} • ${statusText(item['status']?.toString() ?? '')}'),
+                isThreeLine: true,
+                trailing: item['status'] == 'pending'
+                  ? Wrap(children: [
+                      IconButton(tooltip: 'تأیید', onPressed: () => review(item, 'approved'), icon: const Icon(Icons.check_circle_outline, color: Colors.green)),
+                      IconButton(tooltip: 'رد', onPressed: () => review(item, 'rejected'), icon: const Icon(Icons.cancel_outlined, color: Colors.redAccent)),
+                    ])
+                  : null,
+              ))),
+              const Divider(height: 30),
+              const Text('درخواست‌های ارسالی من', style: TextStyle(color: Color(0xFFF1C979), fontSize: 18, fontWeight: FontWeight.bold)),
+              if (outgoing.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('درخواستی ارسال نکرده‌اید.')),
+              ...outgoing.map((item) => Card(child: ListTile(
+                title: Text(item['memorial_title']?.toString() ?? ''),
+                subtitle: Text(statusText(item['status']?.toString() ?? '')),
+                trailing: const Icon(Icons.group_outlined, color: Color(0xFFC9953F)),
+              ))),
+            ]),
+          ),
+    ),
+  );
 }
 
 class FamilyRelationsPage extends StatefulWidget {
