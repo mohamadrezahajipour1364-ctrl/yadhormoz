@@ -155,6 +155,7 @@ class _HomePageState extends State<HomePage> {
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken ?? ''))); }, child: const Text('صفحات یادبود من')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportTicketsPage(token: authToken ?? ''))); }, child: const Text('تیکت‌های پشتیبانی')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAdsPage(token: authToken ?? ''))); }, child: const Text('تبلیغات من')),
+          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberPeoplePage(token: authToken ?? ''))); }, child: const Text('معرفی‌های چهره من')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => FamilyRelationsPage(token: authToken ?? ''))); }, child: const Text('نسبت‌های خانوادگی')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => CollaborationRequestsPage(token: authToken ?? ''))); }, child: const Text('درخواست‌های همکاری')),
           TextButton(onPressed: () { Navigator.pop(ctx); logout(); }, child: const Text('خروج از حساب')),
@@ -1908,6 +1909,66 @@ class _TicketDetailPageState extends State<TicketDetailPage>{
     }
   }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('گفت‌وگوی پشتیبانی'),actions:[if(data!=null) IconButton(tooltip:(data!['ticket']?['status']?.toString()=='closed')?'بازگشایی تیکت':'بستن تیکت',onPressed:toggleStatus,icon:Icon(data!['ticket']?['status']?.toString()=='closed'?Icons.lock_open_outlined:Icons.lock_outline))]),body:loading?const Center(child:CircularProgressIndicator()):data==null?const Center(child:Text('تیکت در دسترس نیست')):Column(children:[Expanded(child:ListView(padding:const EdgeInsets.all(14),children:[Text(data!['ticket']?['subject']?.toString()??'',style:Theme.of(context).textTheme.titleLarge),...(data!['messages'] as List? ?? []).map((m)=>Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(m['sender_role']=='admin'?'پشتیبانی':'شما',style:const TextStyle(color:Color(0xFFF1C979))),const SizedBox(height:6),Text(m['message']?.toString()??''),if((m['attachment_url']??'').toString().isNotEmpty)TextButton.icon(onPressed:()=>launchUrl(Uri.parse(m['attachment_url'].toString()),mode:LaunchMode.externalApplication),icon:const Icon(Icons.attach_file),label:const Text('مشاهده پیوست'))]))))])),Padding(padding:const EdgeInsets.all(12),child:Row(children:[Expanded(child:TextField(controller:reply,decoration:InputDecoration(hintText:replyAttachment==null?'پاسخ شما':'پاسخ شما • ${replyAttachment!.name}'))),IconButton(tooltip:'افزودن پیوست',onPressed:()async{final picked=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['jpg','jpeg','png','webp','pdf']);final path=picked?.files.single.path;if(path!=null&&mounted)setState(()=>replyAttachment=XFile(path));},icon:const Icon(Icons.attach_file,color:Color(0xFFF1C979))),IconButton(onPressed:send,icon:const Icon(Icons.send,color:Color(0xFFF1C979)))]))]));
+}
+
+class MemberPeoplePage extends StatefulWidget {
+  const MemberPeoplePage({super.key, required this.token});
+  final String token;
+  @override
+  State<MemberPeoplePage> createState() => _MemberPeoplePageState();
+}
+
+class _MemberPeoplePageState extends State<MemberPeoplePage> {
+  bool loading = true;
+  String error = '';
+  List<Map<String, dynamic>> items = [];
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    setState(() { loading = true; error = ''; });
+    try {
+      final response = await http.get(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/people'),
+        headers: {'Authorization': 'Bearer ${widget.token}'},
+      );
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode != 200 || data is! Map || data['ok'] != true) throw Exception(data is Map ? data['message'] ?? 'دریافت معرفی‌ها ناموفق بود.' : 'دریافت معرفی‌ها ناموفق بود.');
+      items = (data['items'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    } catch (e) {
+      error = e.toString().replaceFirst('Exception: ', '');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+  String statusLabel(String status) => switch (status) {
+    'publish' => 'تأیید و منتشر شده',
+    'pending' => 'در انتظار بررسی مدیر',
+    'draft' => 'پیش‌نویس',
+    'private' => 'خصوصی',
+    _ => status,
+  };
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('معرفی‌های چهره من'), actions: [IconButton(onPressed: load, icon: const Icon(Icons.refresh))]),
+      body: loading ? const Center(child: CircularProgressIndicator()) : error.isNotEmpty
+        ? Center(child: Text(error))
+        : items.isEmpty ? const Center(child: Text('هنوز معرفی چهره‌ای ارسال نکرده‌اید.'))
+        : RefreshIndicator(onRefresh: load, child: ListView.builder(
+            padding: const EdgeInsets.all(12), itemCount: items.length,
+            itemBuilder: (context, index) {
+              final item = items[index];
+              return Card(child: ListTile(
+                title: Text(item['title']?.toString() ?? ''),
+                subtitle: Text('${item['category'] ?? ''} • ${statusLabel(item['status']?.toString() ?? '')}'),
+                trailing: item['status'] == 'publish' ? const Icon(Icons.chevron_left) : const Icon(Icons.hourglass_top, color: Colors.orangeAccent),
+                onTap: item['status'] == 'publish' ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialDetailPage(id: int.parse(item['id'].toString()), token: widget.token))) : null,
+              ));
+            },
+          )),
+    ),
+  );
 }
 
 class MemberAdsPage extends StatefulWidget {
