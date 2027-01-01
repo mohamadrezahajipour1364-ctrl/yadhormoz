@@ -363,7 +363,6 @@ class _HomePageState extends State<HomePage> {
     if (!enabled(settingKey)) return const SizedBox.shrink();
     final data = items(key);
     if (data.isEmpty) return const SizedBox.shrink();
-    final archiveUrl = mapValue('links')[key]?.toString() ?? '';
     return Padding(
       padding: const EdgeInsets.only(top: 28),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
