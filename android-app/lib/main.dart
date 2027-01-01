@@ -330,7 +330,7 @@ class _HomePageState extends State<HomePage> {
       );
 
   Future<void> openItem(Map<String, dynamic> item) async {
-    if (item['post_type'] == 'vcm_memorial' && item['id'] != null) {
+    if ((item['post_type'] == 'vcm_memorial' || item['post_type'] == 'vcmmp_person') && item['id'] != null) {
       await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => MemorialDetailPage(id: int.tryParse(item['id'].toString()) ?? 0),
       ));
@@ -793,7 +793,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
       final body = {'full_name': name.text.trim(), 'title_prefix': prefix.text, 'payment_method': 'card', 'burial_lat': lat.text.trim(), 'burial_lng': lng.text.trim(), 'custom_fields': fields.map((k,v) => MapEntry(k,v.text))};
       final r = await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials'), headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json; charset=utf-8'}, body: jsonEncode(body));
       final d = jsonDecode(utf8.decode(r.bodyBytes));
-      if (r.statusCode != 200 || d is! Map || d['ok'] != true) throw Exception(d is Map ? d['message'] : 'ثبت انجام نشد');
+      if (r.statusCode >= 300 || d is! Map || d['ok'] != true) throw Exception(d is Map ? d['message'] : 'ثبت انجام نشد');
       if (d['requires_payment'] != true) { await uploadImages(int.parse(d['id'].toString())); }
       if (mounted && d['requires_payment'] == true) { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialTransferPage(token: widget.token, memorialId: int.parse(d['id'].toString()), amount: d['fee_amount']?.toString() ?? '0', card: d['payment_card']?.toString() ?? '', owner: d['payment_owner']?.toString() ?? ''))); if (mounted) Navigator.pop(context); } else if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(d['message']?.toString() ?? 'ثبت شد'))); Navigator.pop(context); }
     } catch (e) {
