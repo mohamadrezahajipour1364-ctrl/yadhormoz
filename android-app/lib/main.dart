@@ -167,7 +167,7 @@ class _HomePageState extends State<HomePage> {
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           if (register) _searchField(name, 'نام و نام خانوادگی'),
           if (register) _searchField(phone, 'شماره موبایل (مثلاً 09123456789)'),
-          _searchField(login, 'نام کاربری یا ایمیل'),
+          _searchField(login, register ? 'نام کاربری دلخواه' : 'نام کاربری یا شماره موبایل'),
           _searchField(password, 'رمز عبور'),
           if (register) const Text('رمز عبور باید حداقل ۸ نویسه باشد.', style: TextStyle(color: Colors.white60)),
         ])),
@@ -1107,6 +1107,92 @@ class _FamilyRelationsPageState extends State<FamilyRelationsPage>{
   @override void initState(){super.initState();load();}
   Future<void> load() async {try{final r=await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials'),headers:{'Authorization':'Bearer ${widget.token}'});final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode!=200||d is! Map)throw Exception('دریافت صفحات ناموفق بود');memorials=(d['items'] as List? ?? d['memorials'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e)).toList();if(memorials.isNotEmpty){selected??=int.tryParse(memorials.first['id'].toString());await loadRelations();}}catch(e){error=e.toString();}finally{if(mounted)setState(()=>loading=false);}}
   Future<void> loadRelations() async {if(selected==null)return;final r=await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-relations?memorial_id=$selected'),headers:{'Authorization':'Bearer ${widget.token}'});final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode==200&&d is Map&&d['ok']==true){relations=(d['items'] as List? ?? []).map((e)=>Map<String,dynamic>.from(e)).toList();if(mounted)setState((){});}}
-  Future<void> add() async {if(selected==null)return;final term=TextEditingController(),rel=TextEditingController();Map<String,dynamic>? chosen;await showDialog<void>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh)=>AlertDialog(title:const Text('ثبت نسبت خانوادگی'),content:Column(mainAxisSize:MainAxisSize.min,children:[TextField(controller:term,decoration:const InputDecoration(labelText:'نام متوفی موردنظر')),TextField(controller:rel,decoration:const InputDecoration(labelText:'نسبت با این متوفی')),const Text('برای انتخاب متوفی، شناسه صفحه را در بخش زیر وارد کنید.')]),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('بستن')),FilledButton(onPressed:()async{try{final r=await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-search?memorial_id=$selected&term=${Uri.encodeQueryComponent(term.text)}'),headers:{'Authorization':'Bearer ${widget.token}'});final d=jsonDecode(utf8.decode(r.bodyBytes));final list=(d['items'] as List? ?? []);if(list.isEmpty)throw Exception('موردی پیدا نشد');chosen=Map<String,dynamic>.from(list.first as Map);refresh((){});}catch(e){ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}},child:const Text('جست‌وجو')),if(chosen!=null)Text(chosen!['title']?.toString()??''),if(chosen!=null)FilledButton(onPressed:()async{final r=await http.post(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-relations'),headers:{'Authorization':'Bearer ${widget.token}','Content-Type':'application/json'},body:jsonEncode({'memorial_id':selected,'related_memorial_id':chosen!['id'],'relationship':rel.text.trim()}));final d=jsonDecode(utf8.decode(r.bodyBytes));if(r.statusCode<300&&d is Map&&d['ok']==true){if(ctx.mounted)Navigator.pop(ctx);await loadRelations();}else{ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(d is Map?d['message']??'ثبت نشد':'ثبت نشد')));}},child:const Text('ثبت نسبت'))])));}
+  Future<void> add() async {
+    if (selected == null) return;
+    final term = TextEditingController();
+    final relation = TextEditingController();
+    List<Map<String, dynamic>> results = [];
+    Map<String, dynamic>? chosen;
+    bool searching = false;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, refresh) => AlertDialog(
+          title: const Text('ثبت نسبت خانوادگی'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextField(controller: term, decoration: const InputDecoration(labelText: 'نام یا نام خانوادگی متوفی')),
+                const SizedBox(height: 8),
+                Align(alignment: Alignment.centerLeft, child: FilledButton.tonal(
+                  onPressed: searching ? null : () async {
+                    if (term.text.trim().length < 2) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('حداقل دو حرف وارد کنید.')));
+                      return;
+                    }
+                    refresh(() { searching = true; results = []; chosen = null; });
+                    try {
+                      final uri = Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-search')
+                        .replace(queryParameters: {'memorial_id': selected.toString(), 'term': term.text.trim()});
+                      final response = await http.get(uri, headers: {'Authorization': 'Bearer ${widget.token}'});
+                      final data = jsonDecode(utf8.decode(response.bodyBytes));
+                      if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
+                        throw Exception(data is Map ? data['message'] ?? 'جست‌وجو ناموفق بود.' : 'جست‌وجو ناموفق بود.');
+                      }
+                      refresh(() => results = (data['items'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList());
+                    } catch (e) {
+                      if (ctx.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+                    } finally {
+                      if (ctx.mounted) refresh(() => searching = false);
+                    }
+                  },
+                  child: searching ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('جست‌وجو'),
+                )),
+                if (results.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  const Align(alignment: Alignment.centerRight, child: Text('یکی از نتایج را انتخاب کنید:')),
+                  ...results.map((item) => RadioListTile<int>(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    value: int.tryParse(item['id'].toString()) ?? -1,
+                    groupValue: int.tryParse(chosen?['id']?.toString() ?? ''),
+                    onChanged: (_) => refresh(() => chosen = item),
+                    title: Text(item['title']?.toString() ?? ''),
+                  )),
+                ] else if (!searching && term.text.trim().length >= 2)
+                  const Text('نتیجه‌ای برای این جست‌وجو پیدا نشد.'),
+                const SizedBox(height: 8),
+                TextField(controller: relation, decoration: const InputDecoration(labelText: 'نسبت با متوفی')),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+            FilledButton(
+              onPressed: chosen == null || relation.text.trim().isEmpty ? null : () async {
+                try {
+                  final response = await http.post(
+                    Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-relations'),
+                    headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json'},
+                    body: jsonEncode({'memorial_id': selected, 'related_memorial_id': chosen!['id'], 'relationship': relation.text.trim()}),
+                  );
+                  final data = jsonDecode(utf8.decode(response.bodyBytes));
+                  if (response.statusCode >= 300 || data is! Map || data['ok'] != true) {
+                    throw Exception(data is Map ? data['message'] ?? 'ثبت نسبت انجام نشد.' : 'ثبت نسبت انجام نشد.');
+                  }
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  await loadRelations();
+                } catch (e) {
+                  if (ctx.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+                }
+              },
+              child: const Text('ثبت نسبت'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('نسبت‌های خانوادگی')),floatingActionButton:FloatingActionButton.extended(onPressed:add,icon:const Icon(Icons.add),label:const Text('ثبت نسبت')),body:loading?const Center(child:CircularProgressIndicator()):error.isNotEmpty?Center(child:Text(error)):Column(children:[Padding(padding:const EdgeInsets.all(12),child:DropdownButton<int>(isExpanded:true,value:selected,items:memorials.map((m)=>DropdownMenuItem(value:int.tryParse(m['id'].toString()),child:Text(m['title']?.toString()??''))).toList(),onChanged:(v)async{setState(()=>selected=v);await loadRelations();})),Expanded(child:relations.isEmpty?const Center(child:Text('نسبتی ثبت نشده است.')):ListView.builder(itemCount:relations.length,itemBuilder:(ctx,i){final x=relations[i];return ListTile(title:Text(x['title']?.toString()??''),subtitle:Text(x['relationship']?.toString()??''),trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:()async{final r=await http.delete(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/family-relations/${x['id']}'),headers:{'Authorization':'Bearer ${widget.token}'});if(r.statusCode<300)await loadRelations();}));}))]));
 }
