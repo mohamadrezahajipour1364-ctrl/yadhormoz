@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 void main() => runApp(const YadHormozApp());
 
@@ -10,18 +11,23 @@ class YadHormozApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const gold = Color(0xFFB58A45);
+    const gold = Color(0xFFC9953F);
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'یاد هرمز',
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF101010),
+        scaffoldBackgroundColor: const Color(0xFF080807),
         colorScheme: ColorScheme.fromSeed(
           seedColor: gold,
           brightness: Brightness.dark,
-          surface: const Color(0xFF191919),
+          surface: const Color(0xFF11110F),
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF090908),
+          foregroundColor: Color(0xFFF1C979),
+          centerTitle: true,
         ),
       ),
       home: const HomePage(),
@@ -38,11 +44,14 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   static const siteUrl = 'https://yadhormoz.ir';
-  static const gold = Color(0xFFB58A45);
-
+  static const gold = Color(0xFFC9953F);
   bool loading = true;
   String error = '';
   Map<String, dynamic> home = {};
+  bool searching = false;
+  String searchError = '';
+  List<Map<String, dynamic>> searchMemorials = [];
+  List<Map<String, dynamic>> searchPeople = [];
 
   @override
   void initState() {
@@ -70,8 +79,7 @@ class _HomePageState extends State<HomePage> {
     } catch (_) {
       if (mounted) {
         setState(() {
-          error =
-              'اطلاعات سایت دریافت نشد. افزونه اتصال باید روی وردپرس نصب و فعال شود.';
+          error = 'اطلاعات سایت دریافت نشد. اتصال API وردپرس هنوز فعال نیست.';
         });
       }
     } finally {
@@ -85,72 +93,205 @@ class _HomePageState extends State<HomePage> {
     return value.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
-  Widget section(String title, String key) {
-    final data = items(key);
-    if (data.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title,
-              style: const TextStyle(
-                  color: gold, fontSize: 19, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 12),
-          ...data.map((item) => Card(
-                color: const Color(0xFF1D1D1D),
-                child: ListTile(
-                  leading: item['image'] is String && (item['image'] as String).isNotEmpty
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.network(
-                            item['image'],
-                            width: 54,
-                            height: 54,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const Icon(
-                                Icons.photo_outlined,
-                                color: gold),
-                          ),
-                        )
-                      : const Icon(Icons.favorite_border, color: gold),
-                  title: Text((item['title'] ?? '').toString()),
-                  subtitle: Text(
-                    (item['excerpt'] ?? '').toString(),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: const Icon(Icons.chevron_left, color: gold),
-                  onTap: () {
-                    final url = item['url']?.toString() ?? '';
-                    if (url.isNotEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('نمایش جزئیات این بخش در مرحله بعد اضافه می‌شود.'),
-                        ),
-                      );
-                    }
-                  },
-                ),
-              )),
+  Map<String, dynamic> mapValue(String key) {
+    final value = home[key];
+    return value is Map ? Map<String, dynamic>.from(value) : {};
+  }
+
+  bool enabled(String key) => mapValue('settings')[key] != false;
+
+  String heading(String key, String fallback) =>
+      mapValue('headings')[key]?.toString() ?? fallback;
+
+  Future<void> openUrl(String raw) async {
+    final uri = Uri.tryParse(raw);
+    if (uri == null || !uri.hasScheme) return;
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> search(String first, String last, String father, String mother) async {
+    final params = <String, String>{
+      if (first.trim().isNotEmpty) 'first': first.trim(),
+      if (last.trim().isNotEmpty) 'last': last.trim(),
+      if (father.trim().isNotEmpty) 'father': father.trim(),
+      if (mother.trim().isNotEmpty) 'mother': mother.trim(),
+    };
+    if (params.isEmpty) {
+      setState(() => searchError = 'حداقل یکی از مشخصات را وارد کنید.');
+      return;
+    }
+    setState(() {
+      searching = true;
+      searchError = '';
+      searchMemorials = [];
+      searchPeople = [];
+    });
+    try {
+      final uri = Uri.parse('$siteUrl/wp-json/yadhormoz-mobile/v1/search')
+          .replace(queryParameters: params);
+      final response = await http.get(uri).timeout(const Duration(seconds: 25));
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
+        throw Exception('Search failed');
+      }
+      if (!mounted) return;
+      setState(() {
+        searchMemorials = _toItems(data['memorials']);
+        searchPeople = _toItems(data['people']);
+      });
+    } catch (_) {
+      if (mounted) setState(() => searchError = 'جستجو انجام نشد؛ دوباره تلاش کنید.');
+    } finally {
+      if (mounted) setState(() => searching = false);
+    }
+  }
+
+  List<Map<String, dynamic>> _toItems(dynamic value) {
+    if (value is! List) return [];
+    return value.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  Future<void> showSearchDialog() async {
+    final first = TextEditingController();
+    final last = TextEditingController();
+    final father = TextEditingController();
+    final mother = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF191713),
+        title: const Text('جستجوی متوفیان', textAlign: TextAlign.center),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _searchField(first, 'نام متوفی'),
+              _searchField(last, 'نام خانوادگی'),
+              _searchField(father, 'نام پدر'),
+              _searchField(mother, 'نام مادر'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              search(first.text, last.text, father.text, mother.text);
+            },
+            child: const Text('جستجو'),
+          ),
         ],
       ),
     );
   }
 
+  Widget _searchField(TextEditingController controller, String label) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TextField(
+          controller: controller,
+          decoration: InputDecoration(
+            labelText: label,
+            filled: true,
+            fillColor: const Color(0xFF0D0C0A),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+      );
+
+  Widget section(String title, String key) {
+    if (!enabled(key == 'advertisements' ? 'show_advertisements' : 'show_$key')) {
+      return const SizedBox.shrink();
+    }
+    final data = items(key);
+    if (data.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 25),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(
+            color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          ...data.map((item) => Card(
+            color: const Color(0xFF151410),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: gold.withValues(alpha: .25)),
+            ),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              leading: item['image'] is String && (item['image'] as String).isNotEmpty
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(9),
+                      child: Image.network(
+                        item['image'].toString(), width: 58, height: 58, fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.photo_outlined, color: gold),
+                      ),
+                    )
+                  : const Icon(Icons.local_florist_outlined, color: gold, size: 30),
+              title: Text((item['title'] ?? '').toString()),
+              subtitle: Text(
+                (item['excerpt'] ?? '').toString(),
+                maxLines: 2, overflow: TextOverflow.ellipsis,
+              ),
+              trailing: const Icon(Icons.chevron_left, color: gold),
+              onTap: () => openUrl(item['url']?.toString() ?? ''),
+            ),
+          )),
+        ],
+      ),
+    );
+  }
+
+  Widget searchResults() {
+    if (searching) {
+      return const Padding(
+        padding: EdgeInsets.all(18),
+        child: Center(child: CircularProgressIndicator(color: gold)),
+      );
+    }
+    if (searchError.isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Text(searchError, style: const TextStyle(color: Colors.orangeAccent)),
+      );
+    }
+    if (searchMemorials.isEmpty && searchPeople.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 20),
+        const Text('نتایج جستجو', style: TextStyle(color: Color(0xFFF1C979), fontSize: 19)),
+        ...searchMemorials.map((item) => _resultTile(item, 'صفحه یادبود')),
+        ...searchPeople.map((item) => _resultTile(item, 'چهره ماندگار')),
+      ],
+    );
+  }
+
+  Widget _resultTile(Map<String, dynamic> item, String kind) => Card(
+    color: const Color(0xFF151410),
+    child: ListTile(
+      title: Text(item['title']?.toString() ?? ''),
+      subtitle: Text(kind),
+      trailing: const Icon(Icons.open_in_new, color: gold),
+      onTap: () => openUrl(item['url']?.toString() ?? ''),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final hero = home['hero'] is Map
-        ? Map<String, dynamic>.from(home['hero'] as Map)
-        : <String, dynamic>{};
+    final hero = mapValue('hero');
+    final heroImage = hero['image']?.toString() ?? '';
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('یاد هرمز'),
-          centerTitle: true,
-          backgroundColor: const Color(0xFF191919),
-          foregroundColor: gold,
           actions: [
             IconButton(
               tooltip: 'تازه‌سازی',
@@ -163,75 +304,66 @@ class _HomePageState extends State<HomePage> {
           child: loading
               ? const Center(child: CircularProgressIndicator(color: gold))
               : error.isNotEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.cloud_off, size: 48, color: gold),
-                            const SizedBox(height: 16),
-                            Text(error, textAlign: TextAlign.center),
-                            const SizedBox(height: 16),
-                            FilledButton(
-                              onPressed: loadHome,
-                              child: const Text('تلاش دوباره'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
+                  ? Center(child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.cloud_off, size: 48, color: gold),
+                        const SizedBox(height: 14),
+                        Text(error, textAlign: TextAlign.center),
+                        const SizedBox(height: 14),
+                        FilledButton(onPressed: loadHome, child: const Text('تلاش دوباره')),
+                      ]),
+                    ))
                   : ListView(
-                      padding: const EdgeInsets.all(18),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 22, vertical: 34),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF202020),
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(
-                                color: gold.withValues(alpha: 0.55)),
-                          ),
-                          child: Column(
-                            children: [
-                              const Icon(Icons.local_florist_outlined,
-                                  size: 54, color: gold),
-                              const SizedBox(height: 14),
-                              Text(
-                                (hero['title'] ?? 'یادشان همیشه جاودان').toString(),
+                        if (enabled('show_hero'))
+                          Container(
+                            height: 210,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: gold.withValues(alpha: .6)),
+                              image: heroImage.isNotEmpty
+                                  ? DecorationImage(image: NetworkImage(heroImage), fit: BoxFit.cover,
+                                      colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: .58), BlendMode.darken))
+                                  : null,
+                              color: const Color(0xFF191713),
+                            ),
+                            padding: const EdgeInsets.all(22),
+                            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                              const Icon(Icons.local_florist_outlined, size: 42, color: Color(0xFFF1C979)),
+                              const SizedBox(height: 10),
+                              Text(hero['title']?.toString() ?? 'یادشان همیشه جاودان',
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: gold,
-                                  fontSize: 25,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
+                                style: const TextStyle(color: Color(0xFFF1C979), fontSize: 24, fontWeight: FontWeight.bold)),
                               const SizedBox(height: 8),
-                              Text(
-                                (hero['text'] ??
-                                        'به یاد درگذشتگان عزیز؛ با احترام و مهر')
-                                    .toString(),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                    color: Colors.white70, height: 1.8),
-                              ),
-                            ],
+                              Text(hero['text']?.toString() ?? 'به یاد درگذشتگان عزیز؛ با احترام و مهر',
+                                textAlign: TextAlign.center, style: const TextStyle(height: 1.7)),
+                            ]),
+                          ),
+                        const SizedBox(height: 18),
+                        OutlinedButton.icon(
+                          onPressed: showSearchDialog,
+                          icon: const Icon(Icons.search),
+                          label: const Text('جستجوی متوفیان'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFF1C979),
+                            side: const BorderSide(color: gold),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                           ),
                         ),
-                        section('جدیدترین صفحات یادبود', 'memorials'),
-                        section('چهره‌های ماندگار', 'people'),
-                        section('جدیدترین اعلامیه‌ها', 'announcements'),
-                        section('تبلیغات', 'advertisements'),
-                        section('جدیدترین مقالات', 'articles'),
-                        const SizedBox(height: 28),
-                        const Center(
-                          child: Text(
-                            'یاد هرمز | یاد و خاطره عزیزان، همیشه ماندگار است',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: Colors.white54),
-                          ),
-                        ),
+                        searchResults(),
+                        section(heading('memorials', 'جدیدترین متوفیان ثبت شده'), 'memorials'),
+                        section(heading('people', 'چهره‌های ماندگار رامهرمز'), 'people'),
+                        section(heading('announcements', 'جدیدترین اعلامیه‌ها'), 'announcements'),
+                        section(heading('advertisements', 'تبلیغات'), 'advertisements'),
+                        section(heading('articles', 'جدیدترین مقالات'), 'articles'),
+                        const SizedBox(height: 30),
+                        const Center(child: Text(
+                          'یاد هرمز | یاد و خاطره عزیزان، همیشه ماندگار است',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.white54),
+                        )),
                       ],
                     ),
         ),
