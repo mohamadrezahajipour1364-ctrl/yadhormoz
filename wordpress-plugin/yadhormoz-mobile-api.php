@@ -228,20 +228,6 @@ final class YadHormoz_Mobile_API {
 
 		register_rest_route(
 			self::REST_NAMESPACE,
-			'/member/collaboration-requests',
-			array(
-				array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'member_collaboration_requests' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) ),
-				array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'create_member_collaboration_request' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) ),
-			)
-		);
-		register_rest_route(
-			self::REST_NAMESPACE,
-			'/member/collaboration-requests/(?P<id>\\d+)/review',
-			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'review_member_collaboration_request' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
-		);
-
-		register_rest_route(
-			self::REST_NAMESPACE,
 			'/member/family-memorials',
 			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( __CLASS__, 'family_manageable_memorials' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
 		);
@@ -769,80 +755,6 @@ final class YadHormoz_Mobile_API {
 		}
 		wp_trash_post( $note_id );
 		return rest_ensure_response( array( 'ok' => true, 'message' => 'دل‌نوشته حذف شد.' ) );
-	}
-
-	private static function collaboration_request_payload( $request_post, $direction ) {
-		$memorial_id = absint( get_post_meta( $request_post->ID, '_vcmmp_request_memorial', true ) );
-		$requester = get_userdata( (int) $request_post->post_author );
-		return array(
-			'id' => (int) $request_post->ID,
-			'memorial_id' => $memorial_id,
-			'memorial_title' => get_the_title( $memorial_id ),
-			'requester_name' => $requester ? $requester->display_name : '',
-			'status' => (string) get_post_meta( $request_post->ID, '_vcmmp_request_status', true ),
-			'direction' => $direction,
-			'date' => get_post_time( DATE_W3C, true, $request_post ),
-		);
-	}
-
-	public static function member_collaboration_requests( WP_REST_Request $request ) {
-		$user_id = get_current_user_id();
-		$incoming_posts = get_posts( array( 'post_type' => 'vcmmp_collab_req', 'post_status' => 'private', 'numberposts' => 100, 'meta_key' => '_vcmmp_request_owner', 'meta_value' => $user_id, 'orderby' => 'date', 'order' => 'DESC' ) );
-		$outgoing_posts = get_posts( array( 'post_type' => 'vcmmp_collab_req', 'post_status' => 'private', 'numberposts' => 100, 'author' => $user_id, 'orderby' => 'date', 'order' => 'DESC' ) );
-		$incoming = array();
-		$outgoing = array();
-		foreach ( $incoming_posts as $post ) { $incoming[] = self::collaboration_request_payload( $post, 'incoming' ); }
-		foreach ( $outgoing_posts as $post ) { $outgoing[] = self::collaboration_request_payload( $post, 'outgoing' ); }
-		return rest_ensure_response( array( 'ok' => true, 'incoming' => $incoming, 'outgoing' => $outgoing ) );
-	}
-
-	public static function create_member_collaboration_request( WP_REST_Request $request ) {
-		$user = wp_get_current_user();
-		$memorial_id = absint( $request->get_param( 'memorial_id' ) );
-		$memorial = get_post( $memorial_id );
-		if ( ! $user->exists() ) {
-			return new WP_Error( 'member_only', 'برای درخواست همکاری باید وارد حساب عضو شوید.', array( 'status' => 403 ) );
-		}
-		if ( ! $memorial || 'vcm_memorial' !== $memorial->post_type || 'publish' !== $memorial->post_status || (int) $memorial->post_author === (int) $user->ID || self::member_can_manage_memorial( $memorial_id, $user->ID ) ) {
-			return new WP_Error( 'invalid_collaboration_request', 'این درخواست همکاری معتبر نیست.', array( 'status' => 400 ) );
-		}
-		$existing = get_posts( array(
-			'post_type' => 'vcmmp_collab_req', 'post_status' => 'private', 'author' => $user->ID, 'numberposts' => 1,
-			'meta_query' => array( array( 'key' => '_vcmmp_request_memorial', 'value' => $memorial_id ), array( 'key' => '_vcmmp_request_status', 'value' => 'pending' ) ),
-		) );
-		if ( $existing ) { return rest_ensure_response( array( 'ok' => true, 'message' => 'درخواست همکاری شما قبلاً ارسال شده است.' ) ); }
-		$request_id = wp_insert_post( array( 'post_type' => 'vcmmp_collab_req', 'post_status' => 'private', 'post_title' => 'درخواست همکاری برای ' . get_the_title( $memorial_id ), 'post_author' => $user->ID ), true );
-		if ( is_wp_error( $request_id ) || ! $request_id ) { return new WP_Error( 'collaboration_save_failed', 'ثبت درخواست همکاری انجام نشد.', array( 'status' => 500 ) ); }
-		update_post_meta( $request_id, '_vcmmp_request_memorial', $memorial_id );
-		update_post_meta( $request_id, '_vcmmp_request_owner', (int) $memorial->post_author );
-		update_post_meta( $request_id, '_vcmmp_request_status', 'pending' );
-		update_post_meta( $request_id, '_vcmmp_request_name', $user->display_name );
-		return new WP_REST_Response( array( 'ok' => true, 'id' => (int) $request_id, 'message' => 'درخواست همکاری برای صاحب صفحه ارسال شد.' ), 201 );
-	}
-
-	public static function review_member_collaboration_request( WP_REST_Request $request ) {
-		$request_id = absint( $request['id'] );
-		$decision = sanitize_key( (string) $request->get_param( 'decision' ) );
-		$collaboration = get_post( $request_id );
-		$owner_id = absint( get_post_meta( $request_id, '_vcmmp_request_owner', true ) );
-		$memorial_id = absint( get_post_meta( $request_id, '_vcmmp_request_memorial', true ) );
-		if ( ! $collaboration || 'vcmmp_collab_req' !== $collaboration->post_type || ( get_current_user_id() !== $owner_id && ! current_user_can( 'manage_options' ) ) ) {
-			return new WP_Error( 'collaboration_forbidden', 'اجازه بررسی این درخواست را ندارید.', array( 'status' => 403 ) );
-		}
-		if ( ! in_array( $decision, array( 'approved', 'rejected' ), true ) || 'pending' !== get_post_meta( $request_id, '_vcmmp_request_status', true ) ) {
-			return new WP_Error( 'collaboration_state_invalid', 'وضعیت درخواست قابل تغییر نیست.', array( 'status' => 409 ) );
-		}
-		update_post_meta( $request_id, '_vcmmp_request_status', $decision );
-		if ( 'approved' === $decision ) {
-			$collaborators = get_post_meta( $memorial_id, '_vcmmp_collaborators', true );
-			if ( ! is_array( $collaborators ) ) { $collaborators = array(); }
-			$requester_id = (int) $collaboration->post_author;
-			if ( $requester_id && ! in_array( $requester_id, array_map( 'intval', $collaborators ), true ) ) {
-				$collaborators[] = $requester_id;
-				update_post_meta( $memorial_id, '_vcmmp_collaborators', array_values( array_unique( array_map( 'intval', $collaborators ) ) ) );
-			}
-		}
-		return rest_ensure_response( array( 'ok' => true, 'status' => $decision, 'message' => 'وضعیت درخواست همکاری ثبت شد.' ) );
 	}
 
 	private static function ceremony_announcement_options() {
@@ -2123,14 +2035,6 @@ final class YadHormoz_Mobile_API {
 		return $user_id > 0 && (int) get_post_field( 'post_author', $post_id ) === (int) $user_id;
 	}
 
-	private static function request_user_can_collaborate( WP_REST_Request $request, $post_id ) {
-		$authorization = (string) $request->get_header( 'authorization' );
-		if ( ! preg_match( '/^Bearer\\s+([A-Za-z0-9._-]+)$/', $authorization, $matches ) ) { return false; }
-		$user_id = self::validate_mobile_token( $matches[1] );
-		$post = get_post( $post_id );
-		return $user_id > 0 && $post && 'vcm_memorial' === $post->post_type && (int) $post->post_author !== (int) $user_id && ! self::member_can_manage_memorial( $post_id, $user_id );
-	}
-
 	/** Return only published memorial information for the native detail screen. */
 	public static function memorial_detail( WP_REST_Request $request ) {
 		$id = absint( $request->get_param( 'id' ) );
@@ -2203,13 +2107,28 @@ final class YadHormoz_Mobile_API {
 			'content' => wp_strip_all_tags( strip_shortcodes( (string) $post->post_content ) ),
 			'post_type' => $post->post_type,
 			'is_owner' => self::request_user_owns_post( $request, $post->ID ),
-			'can_request_collaboration' => self::request_user_can_collaborate( $request, $post->ID ),
 			'burial_lat' => (string) get_post_meta( $id, '_vcmmp_burial_lat', true ),
 			'burial_lng' => (string) get_post_meta( $id, '_vcmmp_burial_lng', true ),
 			'fatiha_count' => absint( get_post_meta( $id, '_vcmmp_fatiha_count', true ) ),
 			'notes' => $notes,
 			'family_relations' => $family_relations,
+			'audio' => self::public_memorial_audio(),
 		) );
+	}
+
+	/** Public audio library configured by the memorial page-builder plugin. */
+	public static function public_memorial_audio() {
+		$files = get_option( 'vcmmp_audio_files', array() );
+		if ( ! is_array( $files ) ) { return array(); }
+		$out = array();
+		foreach ( $files as $file ) {
+			if ( ! is_array( $file ) || empty( $file['url'] ) ) { continue; }
+			$url = esc_url_raw( (string) $file['url'] );
+			if ( '' === $url ) { continue; }
+			$category = sanitize_key( $file['category'] ?? 'quran' );
+			$out[] = array( 'title' => sanitize_text_field( $file['title'] ?? 'فایل صوتی' ), 'category' => 'music' === $category ? 'music' : 'quran', 'url' => $url );
+		}
+		return $out;
 	}
 
 	/** Uses the exact matching routine already used by the WordPress theme when available. */
