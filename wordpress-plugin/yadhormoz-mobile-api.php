@@ -2122,6 +2122,14 @@ final class YadHormoz_Mobile_API {
 		return $user_id > 0 && (int) get_post_field( 'post_author', $post_id ) === (int) $user_id;
 	}
 
+	private static function request_user_can_collaborate( WP_REST_Request $request, $post_id ) {
+		$authorization = (string) $request->get_header( 'authorization' );
+		if ( ! preg_match( '/^Bearer\\s+([A-Za-z0-9._-]+)$/', $authorization, $matches ) ) { return false; }
+		$user_id = self::validate_mobile_token( $matches[1] );
+		$post = get_post( $post_id );
+		return $user_id > 0 && $post && 'vcm_memorial' === $post->post_type && (int) $post->post_author !== (int) $user_id && ! self::member_can_manage_memorial( $post_id, $user_id );
+	}
+
 	/** Return only published memorial information for the native detail screen. */
 	public static function memorial_detail( WP_REST_Request $request ) {
 		$id = absint( $request->get_param( 'id' ) );
@@ -2194,6 +2202,7 @@ final class YadHormoz_Mobile_API {
 			'content' => wp_strip_all_tags( strip_shortcodes( (string) $post->post_content ) ),
 			'post_type' => $post->post_type,
 			'is_owner' => self::request_user_owns_post( $request, $post->ID ),
+			'can_request_collaboration' => self::request_user_can_collaborate( $request, $post->ID ),
 			'burial_lat' => (string) get_post_meta( $id, '_vcmmp_burial_lat', true ),
 			'burial_lng' => (string) get_post_meta( $id, '_vcmmp_burial_lng', true ),
 			'fatiha_count' => absint( get_post_meta( $id, '_vcmmp_fatiha_count', true ) ),
