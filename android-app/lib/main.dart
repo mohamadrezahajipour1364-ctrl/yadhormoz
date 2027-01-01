@@ -144,7 +144,7 @@ class _HomePageState extends State<HomePage> {
           Text(account?['phone']?.toString() ?? ''),
         ]),
         actions: [
-          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberProfilePage(token: authToken ?? '', initial: Map<String, dynamic>.from(account ?? {}), onSaved: (user) { if (mounted) setState(() => account = user); }))); }, child: const Text('ویرایش اطلاعات حساب')),
+          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberProfilePage(token: authToken ?? '', initial: Map<String, dynamic>.from(account ?? {}), onSaved: (user) { if (mounted) setState(() => account = user); }, onPasswordChanged: () async { await secureStorage.delete(key: 'yhm_mobile_token'); if (mounted) setState(() { authToken = null; account = null; }); }))); }, child: const Text('ویرایش اطلاعات حساب')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken ?? ''))); }, child: const Text('صفحات یادبود من')),
           TextButton(onPressed: () { Navigator.pop(ctx); logout(); }, child: const Text('خروج از حساب')),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
@@ -760,10 +760,11 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
 
 
 class MemberProfilePage extends StatefulWidget {
-  const MemberProfilePage({super.key, required this.token, required this.initial, required this.onSaved});
+  const MemberProfilePage({super.key, required this.token, required this.initial, required this.onSaved, required this.onPasswordChanged});
   final String token;
   final Map<String, dynamic> initial;
   final ValueChanged<Map<String, dynamic>> onSaved;
+  final Future<void> Function() onPasswordChanged;
   @override
   State<MemberProfilePage> createState() => _MemberProfilePageState();
 }
@@ -827,6 +828,76 @@ class _MemberProfilePageState extends State<MemberProfilePage> {
         TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره موبایل', border: OutlineInputBorder())),
         const SizedBox(height: 18),
         FilledButton(onPressed: saving ? null : save, child: saving ? const CircularProgressIndicator() : const Text('ذخیره تغییرات')),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberPasswordPage(token: widget.token, onChanged: widget.onPasswordChanged))), icon: const Icon(Icons.lock_reset), label: const Text('تغییر رمز عبور')),
+      ]),
+    ),
+  );
+}
+
+
+class MemberPasswordPage extends StatefulWidget {
+  const MemberPasswordPage({super.key, required this.token, required this.onChanged});
+  final String token;
+  final Future<void> Function() onChanged;
+  @override
+  State<MemberPasswordPage> createState() => _MemberPasswordPageState();
+}
+
+class _MemberPasswordPageState extends State<MemberPasswordPage> {
+  final current = TextEditingController();
+  final next = TextEditingController();
+  final confirm = TextEditingController();
+  bool saving = false;
+
+  Future<void> save() async {
+    if (next.text.length < 8) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('رمز جدید باید حداقل ۸ نویسه باشد.')));
+      return;
+    }
+    if (next.text != confirm.text) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تکرار رمز جدید یکسان نیست.')));
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      final response = await http.post(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/password'),
+        headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json; charset=utf-8'},
+        body: jsonEncode({'current_password': current.text, 'new_password': next.text, 'confirm_password': confirm.text}),
+      ).timeout(const Duration(seconds: 20));
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
+        throw Exception(data is Map ? (data['message'] ?? 'تغییر رمز عبور انجام نشد.') : 'تغییر رمز عبور انجام نشد.');
+      }
+      await widget.onChanged();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(data['message']?.toString() ?? 'رمز عبور تغییر کرد.')));
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  void dispose() { current.dispose(); next.dispose(); confirm.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('تغییر رمز عبور')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        TextField(controller: current, obscureText: true, decoration: const InputDecoration(labelText: 'رمز عبور فعلی', border: OutlineInputBorder())),
+        const SizedBox(height: 12),
+        TextField(controller: next, obscureText: true, decoration: const InputDecoration(labelText: 'رمز عبور جدید (حداقل ۸ نویسه)', border: OutlineInputBorder())),
+        const SizedBox(height: 12),
+        TextField(controller: confirm, obscureText: true, decoration: const InputDecoration(labelText: 'تکرار رمز عبور جدید', border: OutlineInputBorder())),
+        const SizedBox(height: 18),
+        FilledButton(onPressed: saving ? null : save, child: saving ? const CircularProgressIndicator() : const Text('تغییر رمز عبور')),
       ]),
     ),
   );
