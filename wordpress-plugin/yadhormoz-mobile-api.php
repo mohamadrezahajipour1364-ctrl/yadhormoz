@@ -1168,6 +1168,11 @@ final class YadHormoz_Mobile_API {
 
 	/** Create a pending notable-person suggestion using the same CPT, taxonomy and metadata as the website form. */
 	public static function submit_person( WP_REST_Request $request ) {
+		$authorization = (string) $request->get_header( 'authorization' );
+		if ( preg_match( '/^Bearer\\s+([A-Za-z0-9._-]+)$/', $authorization, $matches ) ) {
+			$token_user_id = self::validate_mobile_token( $matches[1] );
+			if ( $token_user_id ) { wp_set_current_user( $token_user_id ); }
+		}
 		if ( ! post_type_exists( 'vcmmp_person' ) || ! taxonomy_exists( 'vcmmp_person_cat' ) ) {
 			return new WP_Error( 'people_plugin_unavailable', 'افزونه معرفی چهره‌ها فعال نیست.', array( 'status' => 503 ) );
 		}
