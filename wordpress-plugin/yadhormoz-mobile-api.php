@@ -117,7 +117,10 @@ final class YadHormoz_Mobile_API {
 			return new WP_Error( 'account_exists', 'نام کاربری یا ایمیل قبلاً ثبت شده است.', array( 'status' => 409 ) );
 		}
 
-		$role = get_role( 'vcm_member' ) ? 'vcm_member' : get_option( 'default_role', 'subscriber' );
+		$role = get_role( 'vcm_member' );
+		if ( ! $role ) {
+			return new WP_Error( 'member_role_missing', 'نقش عضو در افزونه مدیریت آرامستان فعال نیست. ثبت‌نام موقتاً انجام نمی‌شود.', array( 'status' => 503 ) );
+		}
 		$user_id = wp_insert_user( array(
 			'user_login' => $username,
 			'user_pass' => $password,
