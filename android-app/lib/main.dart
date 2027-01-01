@@ -340,47 +340,56 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget section(String title, String key) {
-    if (!enabled(key == 'advertisements' ? 'show_advertisements' : 'show_$key')) {
-      return const SizedBox.shrink();
-    }
+    final settingKey = key == 'advertisements' ? 'show_ad' : 'show_$key';
+    if (!enabled(settingKey)) return const SizedBox.shrink();
     final data = items(key);
     if (data.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 25),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: const TextStyle(
-            color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          ...data.map((item) => Card(
-            color: const Color(0xFF151410),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-              side: BorderSide(color: gold.withValues(alpha: .25)),
-            ),
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              leading: item['image'] is String && (item['image'] as String).isNotEmpty
-                  ? ClipRRect(
-                      borderRadius: BorderRadius.circular(9),
-                      child: Image.network(
-                        item['image'].toString(), width: 58, height: 58, fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(Icons.photo_outlined, color: gold),
-                      ),
-                    )
-                  : const Icon(Icons.local_florist_outlined, color: gold, size: 30),
-              title: Text((item['title'] ?? '').toString()),
-              subtitle: Text(
-                (item['excerpt'] ?? '').toString(),
-                maxLines: 2, overflow: TextOverflow.ellipsis,
+      padding: const EdgeInsets.only(top: 28),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Container(width: 4, height: 25, decoration: BoxDecoration(color: gold, borderRadius: BorderRadius.circular(4))),
+          const SizedBox(width: 9),
+          Expanded(child: Text(title, style: const TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold))),
+        ]),
+        const SizedBox(height: 12),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: data.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2, crossAxisSpacing: 11, mainAxisSpacing: 12, childAspectRatio: .78,
+          ),
+          itemBuilder: (context, index) {
+            final item = data[index];
+            final image = item['image']?.toString() ?? '';
+            return Material(
+              color: const Color(0xFF151410),
+              borderRadius: BorderRadius.circular(15),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => openItem(item),
+                child: Container(
+                  decoration: BoxDecoration(border: Border.all(color: gold.withValues(alpha: .32)), borderRadius: BorderRadius.circular(15)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(flex: 5, child: image.isEmpty
+                      ? const DecoratedBox(decoration: BoxDecoration(color: Color(0xFF211D15)), child: Center(child: Icon(Icons.local_florist_outlined, color: gold, size: 38)))
+                      : Image.network(image, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: Color(0xFF211D15), child: Center(child: Icon(Icons.broken_image_outlined, color: gold, size: 34))))),
+                    Expanded(flex: 3, child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 9, 10, 8),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Text(item['title']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, height: 1.4)),
+                        const Spacer(),
+                        const Row(children: [Text('مشاهده', style: TextStyle(color: Color(0xFFF1C979), fontSize: 12)), Spacer(), Icon(Icons.arrow_back_ios_new, size: 12, color: Color(0xFFF1C979))]),
+                      ]),
+                    )),
+                  ]),
+                ),
               ),
-              trailing: const Icon(Icons.chevron_left, color: gold),
-              onTap: () => openItem(item),
-            ),
-          )),
-        ],
-      ),
+            );
+          },
+        ),
+      ]),
     );
   }
 
@@ -411,10 +420,12 @@ class _HomePageState extends State<HomePage> {
 
   Widget _resultTile(Map<String, dynamic> item, String kind) => Card(
     color: const Color(0xFF151410),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13), side: BorderSide(color: gold.withValues(alpha: .28))),
     child: ListTile(
-      title: Text(item['title']?.toString() ?? ''),
+      leading: const CircleAvatar(backgroundColor: Color(0xFF2A2114), child: Icon(Icons.person_outline, color: Color(0xFFF1C979))),
+      title: Text(item['title']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
       subtitle: Text(kind),
-      trailing: const Icon(Icons.open_in_new, color: gold),
+      trailing: const Icon(Icons.chevron_left, color: gold),
       onTap: () => openItem(item),
     ),
   );
