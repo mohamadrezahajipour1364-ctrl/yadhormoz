@@ -848,7 +848,7 @@ final class YadHormoz_Mobile_API {
 		}
 		update_post_meta( $request_id, '_vcmad_state', 'published' );
 		$published_id = self::publish_member_ad_post( get_post( $request_id ), $attachment_id );
-		if ( is_wp_error( $published_id ) ) { wp_delete_post( $request_id, true ); return $published_id; }
+		if ( is_wp_error( $published_id ) ) { if ( $attachment_id ) { wp_delete_attachment( $attachment_id, true ); } wp_delete_post( $request_id, true ); return $published_id; }
 		update_post_meta( $request_id, '_vcmad_published_id', $published_id );
 		$duration = max( 1, min( 3650, absint( $options['ad_duration_days'] ?? 30 ) ) );
 		update_post_meta( $request_id, '_vcmad_expires_at', current_time( 'timestamp' ) + $duration * DAY_IN_SECONDS );
