@@ -401,8 +401,12 @@ final class YadHormoz_Mobile_API {
 		);
 		if ( $id ) { $data['ID'] = $id; }
 		else {
-			$duplicate = get_posts( array( 'post_type' => 'vcm_memorial', 'post_status' => array( 'publish', 'pending', 'draft' ), 'author' => $user_id, 'title' => $name, 'numberposts' => 1, 'fields' => 'ids' ) );
-			if ( $duplicate ) { return new WP_Error( 'possible_duplicate', 'صفحه‌ای با همین نام قبلاً در حساب شما ثبت شده است.', array( 'status' => 409, 'memorial_id' => (int) $duplicate[0] ) ); }
+			$candidates = get_posts( array( 'post_type' => 'vcm_memorial', 'post_status' => array( 'publish', 'pending', 'draft' ), 'author' => $user_id, 'numberposts' => 100, 'fields' => 'ids' ) );
+			foreach ( $candidates as $candidate_id ) {
+				if ( get_the_title( $candidate_id ) === $name ) {
+					return new WP_Error( 'possible_duplicate', 'صفحه‌ای با همین نام قبلاً در حساب شما ثبت شده است.', array( 'status' => 409, 'memorial_id' => (int) $candidate_id ) );
+				}
+			}
 		}
 		$saved = wp_insert_post( $data, true );
 		if ( is_wp_error( $saved ) ) { return $saved; }
