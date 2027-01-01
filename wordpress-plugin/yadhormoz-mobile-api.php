@@ -592,7 +592,7 @@ final class YadHormoz_Mobile_API {
 		), ARRAY_A );
 		$items = array();
 		foreach ( (array) $rows as $row ) {
-			$items[] = array( 'id' => (int) $row['id'], 'related_memorial_id' => (int) $row['related_memorial_id'], 'title' => $row['post_title'], 'relationship' => $row['relationship'], 'url' => get_permalink( (int) $row['related_memorial_id'] ) );
+			$items[] = array( 'id' => (int) $row['id'], 'related_memorial_id' => (int) $row['related_memorial_id'], 'title' => $row['post_title'], 'relationship' => $row['relationship'], 'is_auto' => ! empty( $row['is_auto'] ), 'url' => get_permalink( (int) $row['related_memorial_id'] ) );
 		}
 		return rest_ensure_response( array( 'ok' => true, 'items' => $items ) );
 	}
@@ -614,6 +614,33 @@ final class YadHormoz_Mobile_API {
 		return rest_ensure_response( array( 'ok' => true, 'items' => $items ) );
 	}
 
+	private static function reciprocal_family_options( $relationship ) {
+		$map = array(
+			'همسر' => array( 'همسر' ),
+			'پدر' => array( 'فرزند' ),
+			'مادر' => array( 'فرزند' ),
+			'فرزند' => array( 'والد' ),
+			'پسر' => array( 'والد' ),
+			'دختر' => array( 'والد' ),
+			'والد' => array( 'فرزند' ),
+			'برادر' => array( 'خواهر', 'برادر' ),
+			'خواهر' => array( 'خواهر', 'برادر' ),
+			'خواهر یا برادر' => array( 'خواهر', 'برادر' ),
+		);
+		return $map[$relationship] ?? array();
+	}
+
+	public static function preview_family_relation( WP_REST_Request $request ) {
+		$memorial_id = absint( $request->get_param( 'memorial_id' ) );
+		$related_id = absint( $request->get_param( 'related_id' ) );
+		$relationship = sanitize_text_field( (string) $request->get_param( 'relationship' ) );
+		if ( ! self::member_can_manage_memorial( $memorial_id, get_current_user_id() ) || ! $related_id || $related_id === $memorial_id || 'vcm_memorial' !== get_post_type( $related_id ) || 'publish' !== get_post_status( $related_id ) || '' === $relationship ) {
+			return new WP_Error( 'family_preview_invalid', 'اطلاعات نسبت برای پیش‌نمایش معتبر نیست.', array( 'status' => 400 ) );
+		}
+		$options = self::reciprocal_family_options( $relationship );
+		return rest_ensure_response( array( 'ok' => true, 'base_title' => get_the_title( $memorial_id ), 'related_title' => get_the_title( $related_id ), 'relationship' => $relationship, 'options' => $options, 'has_reciprocal' => ! empty( $options ) ) );
+	}
+
 	public static function add_family_relation( WP_REST_Request $request ) {
 		global $wpdb;
 		$user_id = get_current_user_id();
@@ -627,11 +654,26 @@ final class YadHormoz_Mobile_API {
 			return new WP_Error( 'invalid_relation', 'متوفی و نسبت معتبر را انتخاب کنید.', array( 'status' => 400 ) );
 		}
 		$table = $wpdb->prefix . 'vcm_family_relations';
+		$reverse = sanitize_text_field( (string) $request->get_param( 'reciprocal_relationship' ) );
+		$allowed_reverse = self::reciprocal_family_options( $relationship );
+		if ( '' !== $reverse && ! in_array( $reverse, $allowed_reverse, true ) ) {
+			return new WP_Error( 'invalid_reciprocal', 'نسبت معکوس انتخاب‌شده معتبر نیست.', array( 'status' => 400 ) );
+		}
 		$inserted = $wpdb->insert( $table, array( 'memorial_id' => $memorial_id, 'related_memorial_id' => $related_id, 'relationship' => $relationship, 'created_by' => $user_id, 'created_at' => current_time( 'mysql' ), 'is_auto' => 0 ), array( '%d', '%d', '%s', '%d', '%s', '%d' ) );
 		if ( false === $inserted ) {
 			return new WP_Error( 'relation_exists', 'این نسبت قبلاً ثبت شده یا ذخیره آن ناموفق بوده است.', array( 'status' => 409 ) );
 		}
-		return rest_ensure_response( array( 'ok' => true, 'id' => (int) $wpdb->insert_id, 'message' => 'نسبت خانوادگی ثبت شد.' ) );
+		$reverse_added = false;
+		if ( '' !== $reverse ) {
+			$exists = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE memorial_id=%d AND related_memorial_id=%d LIMIT 1", $related_id, $memorial_id ) );
+			if ( ! $exists ) {
+				$reverse_added = false !== $wpdb->insert( $table, array( 'memorial_id' => $related_id, 'related_memorial_id' => $memorial_id, 'relationship' => $reverse, 'created_by' => $user_id, 'created_at' => current_time( 'mysql' ), 'is_auto' => 1 ), array( '%d', '%d', '%s', '%d', '%s', '%d' ) );
+			}
+		}
+		$message = 'نسبت خانوادگی ثبت شد.';
+		if ( $reverse_added ) { $message .= ' نسبت معکوس نیز ثبت شد.'; }
+		elseif ( '' !== $reverse ) { $message .= ' نسبت معکوس به دلیل وجود رابطه قبلی ثبت نشد.'; }
+		return rest_ensure_response( array( 'ok' => true, 'id' => (int) $wpdb->insert_id, 'reciprocal_added' => $reverse_added, 'message' => $message ) );
 	}
 
 	public static function delete_family_relation( WP_REST_Request $request ) {
@@ -643,6 +685,9 @@ final class YadHormoz_Mobile_API {
 			return new WP_Error( 'family_forbidden', 'اجازه حذف این نسبت را ندارید.', array( 'status' => 403 ) );
 		}
 		$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
+		if ( empty( $row->is_auto ) ) {
+			$wpdb->delete( $table, array( 'memorial_id' => (int) $row->related_memorial_id, 'related_memorial_id' => (int) $row->memorial_id, 'is_auto' => 1 ), array( '%d', '%d', '%d' ) );
+		}
 		return rest_ensure_response( array( 'ok' => true, 'message' => 'نسبت حذف شد.' ) );
 	}
 
