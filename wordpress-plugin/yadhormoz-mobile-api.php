@@ -1350,6 +1350,18 @@ final class YadHormoz_Mobile_API {
 		return rest_ensure_response( array( 'ok' => true, 'user' => self::member_payload( get_user_by( 'id', $user->ID ) ), 'message' => 'اطلاعات حساب ذخیره شد.' ) );
 	}
 
+	private static function background_music_data() {
+		$options = wp_parse_args( get_option( 'vcm_bgm_options', array() ), array( 'enabled' => 1, 'audio_id' => 0, 'volume' => 25, 'button_text' => 'موسیقی یاد هرمز' ) );
+		$audio_id = absint( get_option( 'vcm_bgm_audio_id', $options['audio_id'] ?? 0 ) );
+		$url = $audio_id ? wp_get_attachment_url( $audio_id ) : '';
+		return array(
+			'enabled' => ! empty( $options['enabled'] ) && ! empty( $url ),
+			'url' => $url ? esc_url_raw( $url ) : '',
+			'volume' => max( 0, min( 100, absint( $options['volume'] ?? 25 ) ) ),
+			'label' => sanitize_text_field( $options['button_text'] ?? 'موسیقی یاد هرمز' ),
+		);
+	}
+
 	private static function live_stats_data() {
 		global $wpdb;
 		$users = (int) ( count_users()['total_users'] ?? 0 );
@@ -1448,6 +1460,7 @@ final class YadHormoz_Mobile_API {
 			array(
 				'ok'       => true,
 				'settings' => $settings,
+				'music' => self::background_music_data(),
 				'stats' => self::live_stats_data(),
 				'branding' => array(
 					'name' => self::theme_value( 'yg_brand', get_bloginfo( 'name' ) ),
