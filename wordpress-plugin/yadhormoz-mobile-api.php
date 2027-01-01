@@ -656,7 +656,7 @@ final class YadHormoz_Mobile_API {
 		if ( ! self::member_can_manage_memorial( $memorial_id, $user_id ) ) {
 			return new WP_Error( 'family_forbidden', 'اجازه مدیریت این صفحه را ندارید.', array( 'status' => 403 ) );
 		}
-		if ( ! $related_id || $related_id === $memorial_id || 'vcm_memorial' !== get_post_type( $related_id ) || 'publish' !== get_post_status( $related_id ) || '' === $relationship ) {
+		if ( ! $related_id || $related_id === $memorial_id || 'vcm_memorial' !== get_post_type( $related_id ) || 'publish' !== get_post_status( $related_id ) || '' === $relationship || ( function_exists( 'mb_strlen' ) ? mb_strlen( $relationship, 'UTF-8' ) : strlen( $relationship ) ) > 100 ) {
 			return new WP_Error( 'invalid_relation', 'متوفی و نسبت معتبر را انتخاب کنید.', array( 'status' => 400 ) );
 		}
 		$table = $wpdb->prefix . 'vcm_family_relations';
