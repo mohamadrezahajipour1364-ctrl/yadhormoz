@@ -1198,6 +1198,15 @@ final class YadHormoz_Mobile_API {
 	}
 
 	/** Save a member-owned memorial using the plugin's configured fields and fee mode. */
+	private static function normalize_duplicate_value( $value ) {
+		$value = (string) $value;
+		$value = strtr( $value, array( '۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9' ) );
+		$value = preg_replace( '/[\\x{200c}\\x{200d}\\x{feff}]/u', '', $value );
+		$value = function_exists( 'mb_strtolower' ) ? mb_strtolower( $value, 'UTF-8' ) : strtolower( $value );
+		$value = preg_replace( '/[^\\p{L}\\p{N}]+/u', '', $value );
+		return trim( (string) $value );
+	}
+
 	public static function save_member_memorial( WP_REST_Request $request ) {
 		$user_id = get_current_user_id();
 		if ( ! $user_id || ! in_array( 'vcm_member', (array) wp_get_current_user()->roles, true ) ) {
@@ -1268,10 +1277,24 @@ final class YadHormoz_Mobile_API {
 		);
 		if ( $id ) { $data['ID'] = $id; }
 		else {
-			$candidates = get_posts( array( 'post_type' => 'vcm_memorial', 'post_status' => array( 'publish', 'pending', 'draft' ), 'author' => $user_id, 'numberposts' => 100, 'fields' => 'ids' ) );
-			foreach ( $candidates as $candidate_id ) {
-				if ( get_the_title( $candidate_id ) === $name ) {
-					return new WP_Error( 'possible_duplicate', 'صفحه‌ای با همین نام قبلاً در حساب شما ثبت شده است.', array( 'status' => 409, 'memorial_id' => (int) $candidate_id ) );
+			$needle = self::normalize_duplicate_value( $name );
+			$candidates = get_posts( array( 'post_type' => 'vcm_memorial', 'post_status' => 'publish', 'numberposts' => 100, 's' => $name, 'orderby' => 'date', 'order' => 'DESC' ) );
+			foreach ( $candidates as $candidate ) {
+				$candidate_id = (int) $candidate->ID;
+				if ( $needle !== self::normalize_duplicate_value( $candidate->post_title ) ) { continue; }
+				$matches = 0;
+				foreach ( $allowed_fields as $key => $field ) {
+					if ( in_array( $key, array( 'bio', 'burial', 'burial_place', 'location', 'description' ), true ) || 'textarea' === $field['type'] ) { continue; }
+					$new_value = self::normalize_duplicate_value( $input_fields[$key] ?? '' );
+					$old_value = self::normalize_duplicate_value( get_post_meta( $candidate_id, '_vcmmp_custom_' . $key, true ) );
+					if ( '' !== $new_value && '' !== $old_value && $new_value === $old_value ) { ++$matches; }
+				}
+				if ( $matches >= 2 ) {
+					return new WP_Error( 'possible_duplicate', 'صفحه‌ای با مشخصات مشابه قبلاً ثبت شده است. برای جلوگیری از ثبت تکراری، صفحه موجود را بررسی کنید.', array(
+						'status' => 409, 'duplicate' => 1, 'memorial_id' => $candidate_id,
+						'title' => get_the_title( $candidate_id ), 'url' => get_permalink( $candidate_id ),
+						'can_request' => ( $user_id !== (int) $candidate->post_author && ! self::member_can_manage_memorial( $candidate_id, $user_id ) ),
+					) );
 				}
 			}
 		}
