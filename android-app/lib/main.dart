@@ -1107,26 +1107,40 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ','')))); }
   }
 
-  Widget photo(String? url, String label) {
+  Widget photo(String? url, String label, Color accent, Color surface) {
     if (url == null || url.isEmpty) return const SizedBox.shrink();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(label, style: const TextStyle(color: Color(0xFFF1C979), fontWeight: FontWeight.bold)),
-      const SizedBox(height: 8),
-      ClipRRect(borderRadius: BorderRadius.circular(14), child: Container(
-        width: double.infinity, constraints: const BoxConstraints(maxHeight: 420),
-        color: const Color(0xFF11110F), padding: const EdgeInsets.all(8),
-        child: Image.network(url, width: double.infinity, fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => const SizedBox(height: 80, child: Center(child: Icon(Icons.broken_image_outlined)))),
-      )),
-      const SizedBox(height: 16),
-    ]);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 310),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(label, textAlign: TextAlign.center, style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 9),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(15),
+              child: Container(
+                constraints: const BoxConstraints(maxHeight: 520),
+                width: double.infinity,
+                color: surface,
+                padding: const EdgeInsets.all(9),
+                child: Image.network(url, width: double.infinity, fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const SizedBox(height: 100, child: Center(child: Icon(Icons.broken_image_outlined)))),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: const Text('صفحه یادبود'), actions: [IconButton(tooltip: 'اشتراک‌گذاری در واتساپ', onPressed: shareToWhatsApp, icon: const Icon(Icons.share_outlined))]),
+      appBar: AppBar(title: const Text('صفحه یادبود'), actions: [
+        IconButton(tooltip: 'اشتراک‌گذاری در واتساپ', onPressed: shareToWhatsApp, icon: const Icon(Icons.share_outlined)),
+      ]),
       body: FutureBuilder<Map<String, dynamic>>(
         future: request,
         builder: (context, snapshot) {
@@ -1135,90 +1149,199 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
           }
           if (snapshot.hasError || !snapshot.hasData) {
             return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(
-              snapshot.error?.toString().replaceFirst('Exception: ', '') ?? 'خطا در دریافت اطلاعات', textAlign: TextAlign.center,
+              snapshot.error?.toString().replaceFirst('Exception: ', '') ?? 'خطا در دریافت اطلاعات',
+              textAlign: TextAlign.center,
             )));
           }
           final data = snapshot.data!;
           loadedData = data;
+          final appearance = data['appearance'] is Map
+              ? Map<String, dynamic>.from(data['appearance'])
+              : <String, dynamic>{};
+          final accent = _themeColor(appearance['accent'], const Color(0xFFB58A45));
+          final background = _themeColor(appearance['background'], const Color(0xFF10131B));
+          final surface = _themeColor(appearance['surface'], const Color(0xFF1A1F2B));
+          final pageText = _themeColor(appearance['text'], const Color(0xFFF5F1E8));
+          final coverColor = _themeColor(appearance['cover_color'], const Color(0xFF111827));
+          final coverImage = appearance['cover_image']?.toString() ?? '';
           final fields = data['fields'] is Map ? Map<String, dynamic>.from(data['fields']) : <String, dynamic>{};
           final fieldLabels = data['field_labels'] is Map ? Map<String, dynamic>.from(data['field_labels']) : <String, dynamic>{};
           final notes = data['notes'] is List ? (data['notes'] as List).whereType<Map>().toList() : <Map>[];
           final familyRelations = data['family_relations'] is List ? (data['family_relations'] as List).whereType<Map>().toList() : <Map>[];
-          final audioFiles = data['audio'] is List ? (data['audio'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];
+          final audioFiles = data['audio'] is List
+              ? (data['audio'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+              : <Map<String, dynamic>>[];
           final lat = double.tryParse(data['burial_lat']?.toString() ?? '');
           final lng = double.tryParse(data['burial_lng']?.toString() ?? '');
-          return ListView(padding: const EdgeInsets.all(16), children: [
-            Text(data['title']?.toString() ?? '', textAlign: TextAlign.center,
-              style: const TextStyle(color: Color(0xFFF1C979), fontSize: 23, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 18),
-            photo(data['portrait']?.toString(), 'تصویر متوفی'),
-            photo(data['gravestone']?.toString(), 'تصویر سنگ مزار'),
-            if (audioFiles.isNotEmpty) MemorialAudioSection(files: audioFiles),
-            if (fields.isNotEmpty) Card(color: const Color(0xFF151410), child: Padding(
-              padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('مشخصات', style: TextStyle(color: Color(0xFFF1C979), fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                ...fields.entries.where((e) => e.value.toString().trim().isNotEmpty).map((e) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5), child: Text('${fieldLabels[e.key] ?? e.key}: ${e.value}'),
-                )),
-              ]),
-            )),
-            if ((data['bio']?.toString().trim().isNotEmpty == true) || (data['content']?.toString().trim().isNotEmpty == true))
-              Card(color: const Color(0xFF151410), child: Padding(
-                padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(data['bio']?.toString().trim().isNotEmpty == true ? 'زندگی‌نامه' : 'درباره این چهره',
-                    style: const TextStyle(color: Color(0xFFF1C979), fontSize: 18, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 8),
-                  Text(data['bio']?.toString().trim().isNotEmpty == true ? data['bio'].toString() : data['content'].toString()),
-                ]),
-              )),
-            if (lat != null && lng != null) OutlinedButton.icon(
-              onPressed: () => launchUrl(Uri.parse('https://balad.ir/location?latitude=$lat&longitude=$lng&zoom=16'), mode: LaunchMode.externalApplication),
-              icon: const Icon(Icons.map_outlined), label: const Text('نمایش موقعیت مزار در بلد'),
-            ),
-            Card(color: const Color(0xFF151410), child: Padding(
-              padding: const EdgeInsets.all(16), child: Text('تعداد فاتحه‌های ثبت‌شده: ${data['fatiha_count'] ?? 0}',
-                style: const TextStyle(color: Color(0xFFF1C979))),
-            )),
-            FilledButton.icon(onPressed: giveFatiha, icon: const Icon(Icons.volunteer_activism), label: const Text('قرائت فاتحه')),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(onPressed: writeNote, icon: const Icon(Icons.edit_note), label: const Text('ثبت دل‌نوشته')),
-            if (notes.isNotEmpty) ...[
-              const Padding(padding: EdgeInsets.only(top: 18, bottom: 8), child: Text('دل‌نوشته‌ها', style: TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold))),
-              ...notes.map((n) => Card(color: const Color(0xFF151410), child: Padding(
-                padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(n['name']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  if ((n['relation'] ?? '').toString().isNotEmpty) Text('نسبت: ${n['relation']}'),
-                  const SizedBox(height: 6), Text(n['body']?.toString() ?? ''),
-                  if ((n['reply'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('پاسخ صاحب صفحه: ${n['reply']}')),
-                  if (data['is_owner'] == true) Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Row(children: [
-                      TextButton.icon(onPressed: () => replyToNote(n), icon: const Icon(Icons.reply, size: 17), label: const Text('پاسخ')),
-                      TextButton.icon(onPressed: () => deleteNote(n), icon: const Icon(Icons.delete_outline, size: 17), label: const Text('حذف')),
+          final biography = data['bio']?.toString().trim().isNotEmpty == true
+              ? data['bio'].toString()
+              : data['content']?.toString() ?? '';
+          return Container(
+            color: background,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: SizedBox(
+                    height: 190,
+                    child: Stack(fit: StackFit.expand, children: [
+                      if (coverImage.isNotEmpty)
+                        Image.network(coverImage, fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => ColoredBox(color: coverColor)),
+                      if (coverImage.isEmpty) ColoredBox(color: coverColor),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x3310131B), Color(0xE610131B)],
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          Text(appearance['brand']?.toString() ?? 'یادبود جاودانه',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: accent, fontWeight: FontWeight.bold, fontSize: 14)),
+                          const SizedBox(height: 10),
+                          Text(data['title']?.toString() ?? '',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: pageText, fontSize: 24, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 8),
+                          Text(appearance['subtitle']?.toString() ?? 'یاد و خاطره عزیزانمان همیشه زنده است',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: pageText.withValues(alpha: .82), height: 1.6)),
+                        ]),
+                      ),
                     ]),
                   ),
-                ]),
-              ))),
-            ],
-            if (familyRelations.isNotEmpty) ...[
-              const Padding(padding: EdgeInsets.only(top: 18, bottom: 8), child: Text('نسبت‌های خانوادگی', style: TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold))),
-              ...familyRelations.map((relation) {
-                final relatedId = int.tryParse(relation['id']?.toString() ?? '') ?? 0;
-                final image = relation['image']?.toString() ?? '';
-                return Card(
-                  color: const Color(0xFF151410),
-                  child: ListTile(
-                    leading: image.isEmpty ? const CircleAvatar(child: Icon(Icons.person_outline)) : ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(image, width: 44, height: 44, fit: BoxFit.cover)),
-                    title: Text(relation['title']?.toString() ?? ''),
-                    subtitle: Text(relation['relationship']?.toString() ?? ''),
-                    trailing: const Icon(Icons.chevron_left, color: Color(0xFFC9953F)),
-                    onTap: relatedId > 0 ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialDetailPage(id: relatedId, token: widget.token))) : null,
+                ),
+                const SizedBox(height: 22),
+                photo(data['portrait']?.toString(), 'تصویر متوفی', accent, surface),
+                photo(data['gravestone']?.toString(), 'تصویر سنگ مزار', accent, surface),
+                if (fields.isNotEmpty)
+                  Card(
+                    color: surface,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15), side: BorderSide(color: accent.withValues(alpha: .22))),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('مشخصات', style: TextStyle(color: accent, fontSize: 19, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 10),
+                        ...fields.entries.where((e) => e.value.toString().trim().isNotEmpty).map((e) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Expanded(flex: 2, child: Text(fieldLabels[e.key]?.toString() ?? e.key, style: TextStyle(color: pageText.withValues(alpha: .65)))),
+                            const SizedBox(width: 8),
+                            Expanded(flex: 3, child: Text(e.value.toString(), style: TextStyle(color: pageText, fontWeight: FontWeight.w600))),
+                          ]),
+                        )),
+                      ]),
+                    ),
                   ),
-                );
-              }),
-            ],
-          ]);
+                if (biography.trim().isNotEmpty)
+                  Card(
+                    color: surface,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15), side: BorderSide(color: accent.withValues(alpha: .18))),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('زندگی‌نامه', style: TextStyle(color: accent, fontSize: 19, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 10),
+                        Text(biography, style: TextStyle(color: pageText, height: 2)),
+                      ]),
+                    ),
+                  ),
+                if (lat != null && lng != null)
+                  Card(
+                    color: surface,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: OutlinedButton.icon(
+                        onPressed: () => launchUrl(Uri.parse('https://balad.ir/location?latitude=$lat&longitude=$lng&zoom=16'), mode: LaunchMode.externalApplication),
+                        icon: const Icon(Icons.map_outlined),
+                        label: const Text('نمایش موقعیت مزار در بلد'),
+                      ),
+                    ),
+                  ),
+                if (audioFiles.isNotEmpty) MemorialAudioSection(files: audioFiles),
+                Card(
+                  color: surface,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(children: [
+                      Text('یادش گرامی و نامش جاودان', style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 6),
+                      Text('با قرائت فاتحه، یاد و خاطره این عزیز را گرامی بداریم.', textAlign: TextAlign.center, style: TextStyle(color: pageText.withValues(alpha: .82))),
+                      const SizedBox(height: 10),
+                      Text('تعداد فاتحه‌های ثبت‌شده: ${data['fatiha_count'] ?? 0}', style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 10),
+                      FilledButton.icon(onPressed: giveFatiha, icon: const Icon(Icons.volunteer_activism), label: const Text('قرائت فاتحه')),
+                    ]),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(onPressed: writeNote, icon: const Icon(Icons.edit_note), label: const Text('ثبت دل‌نوشته')),
+                if (notes.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 18, bottom: 8),
+                    child: Text('دل‌نوشته‌ها', style: TextStyle(color: accent, fontSize: 20, fontWeight: FontWeight.bold)),
+                  ),
+                  ...notes.map((n) => Card(
+                    color: surface,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(n['name']?.toString() ?? '', style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
+                        if ((n['relation'] ?? '').toString().isNotEmpty) Text('نسبت: ${n['relation']}', style: TextStyle(color: pageText.withValues(alpha: .7))),
+                        const SizedBox(height: 6),
+                        Text(n['body']?.toString() ?? '', style: TextStyle(color: pageText, height: 1.8)),
+                        if ((n['reply'] ?? '').toString().isNotEmpty)
+                          Padding(padding: const EdgeInsets.only(top: 8), child: Text('پاسخ صاحب صفحه: ${n['reply']}', style: TextStyle(color: pageText))),
+                        if (data['is_owner'] == true)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Row(children: [
+                              TextButton.icon(onPressed: () => replyToNote(n), icon: const Icon(Icons.reply, size: 17), label: const Text('پاسخ')),
+                              TextButton.icon(onPressed: () => deleteNote(n), icon: const Icon(Icons.delete_outline, size: 17), label: const Text('حذف')),
+                            ]),
+                          ),
+                      ]),
+                    ),
+                  )),
+                ],
+                if (familyRelations.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 18, bottom: 8),
+                    child: Text('نسبت‌های خانوادگی', style: TextStyle(color: accent, fontSize: 20, fontWeight: FontWeight.bold)),
+                  ),
+                  ...familyRelations.map((relation) {
+                    final relatedId = int.tryParse(relation['id']?.toString() ?? '') ?? 0;
+                    final image = relation['image']?.toString() ?? '';
+                    return Card(
+                      color: surface,
+                      child: ListTile(
+                        leading: image.isEmpty
+                            ? const CircleAvatar(child: Icon(Icons.person_outline))
+                            : ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(image, width: 44, height: 44, fit: BoxFit.cover)),
+                        title: Text(relation['title']?.toString() ?? '', style: TextStyle(color: pageText)),
+                        subtitle: Text(relation['relationship']?.toString() ?? '', style: TextStyle(color: pageText.withValues(alpha: .7))),
+                        trailing: Icon(Icons.chevron_left, color: accent),
+                        onTap: relatedId > 0
+                            ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialDetailPage(id: relatedId, token: widget.token)))
+                            : null,
+                      ),
+                    );
+                  }),
+                ],
+                const SizedBox(height: 18),
+                Center(child: Text('یادشان گرامی، نامشان ماندگار ♥', style: TextStyle(color: accent, fontWeight: FontWeight.bold))),
+              ],
+            ),
+          );
         },
       ),
     ),
