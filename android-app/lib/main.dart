@@ -784,6 +784,56 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
     } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ','')))); }
   }
 
+  Future<void> replyToNote(Map note) async {
+    if (widget.token == null) return;
+    final controller = TextEditingController(text: note['reply']?.toString() ?? '');
+    final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('پاسخ به دل‌نوشته'),
+      content: TextField(controller: controller, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'متن پاسخ')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('ثبت پاسخ')),
+      ],
+    ));
+    if (accepted != true || controller.text.trim().isEmpty) return;
+    try {
+      final response = await http.post(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/notes/${note['id']}/reply'),
+        headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json'},
+        body: jsonEncode({'reply': controller.text.trim()}),
+      );
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) throw Exception(data is Map ? data['message'] ?? 'ثبت پاسخ ناموفق بود.' : 'ثبت پاسخ ناموفق بود.');
+      if (mounted) setState(() => request = load());
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
+  Future<void> deleteNote(Map note) async {
+    if (widget.token == null) return;
+    final confirm = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('حذف دل‌نوشته'),
+      content: const Text('این دل‌نوشته از صفحه حذف شود؟'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('انصراف')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف')),
+      ],
+    ));
+    if (confirm != true) return;
+    try {
+      final response = await http.delete(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/notes/${note['id']}'),
+        headers: {'Authorization': 'Bearer ${widget.token}'},
+      );
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode >= 300 || data is! Map || data['ok'] != true) throw Exception(data is Map ? data['message'] ?? 'حذف ناموفق بود.' : 'حذف ناموفق بود.');
+      if (mounted) setState(() => request = load());
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
   Future<void> writeNote() async {
     final name = TextEditingController();
     final relation = TextEditingController();
@@ -888,6 +938,13 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
                   if ((n['relation'] ?? '').toString().isNotEmpty) Text('نسبت: ${n['relation']}'),
                   const SizedBox(height: 6), Text(n['body']?.toString() ?? ''),
                   if ((n['reply'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('پاسخ صاحب صفحه: ${n['reply']}')),
+                  if (data['is_owner'] == true) Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Row(children: [
+                      TextButton.icon(onPressed: () => replyToNote(n), icon: const Icon(Icons.reply, size: 17), label: const Text('پاسخ')),
+                      TextButton.icon(onPressed: () => deleteNote(n), icon: const Icon(Icons.delete_outline, size: 17), label: const Text('حذف')),
+                    ]),
+                  ),
                 ]),
               ))),
             ],
