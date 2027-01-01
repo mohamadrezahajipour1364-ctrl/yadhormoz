@@ -354,6 +354,10 @@ class _HomePageState extends State<HomePage> {
     await openUrl(item['url']?.toString() ?? '');
   }
 
+  Future<void> openArchive(String sectionKey, String title) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: sectionKey, title: title)));
+  }
+
   Widget section(String title, String key) {
     final settingKey = key == 'advertisements' ? 'show_advertisements' : 'show_$key';
     if (!enabled(settingKey)) return const SizedBox.shrink();
@@ -368,7 +372,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(width: 9),
           Expanded(child: Text(title, style: const TextStyle(color: Color(0xFFF1C979), fontSize: 19, fontWeight: FontWeight.bold))),
           if (archiveUrl.isNotEmpty)
-            TextButton(onPressed: () => openUrl(archiveUrl), child: const Text('همه موارد')),
+            TextButton(onPressed: () => openArchive(key, title), child: const Text('همه موارد')),
         ]),
         const SizedBox(height: 12),
         GridView.builder(
@@ -767,6 +771,98 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
+
+class ArchivePage extends StatefulWidget {
+  const ArchivePage({super.key, required this.section, required this.title});
+  final String section;
+  final String title;
+  @override
+  State<ArchivePage> createState() => _ArchivePageState();
+}
+
+class _ArchivePageState extends State<ArchivePage> {
+  final List<Map<String, dynamic>> items = [];
+  int page = 1;
+  int totalPages = 1;
+  bool loading = true;
+  bool loadingMore = false;
+  String error = '';
+
+  @override
+  void initState() { super.initState(); load(); }
+
+  Future<void> load({bool more = false}) async {
+    if (more && (loadingMore || page >= totalPages)) return;
+    if (more) setState(() => loadingMore = true); else setState(() { loading = true; error = ''; page = 1; items.clear(); });
+    try {
+      final nextPage = more ? page + 1 : 1;
+      final uri = Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/archive')
+        .replace(queryParameters: {'section': widget.section, 'page': nextPage.toString(), 'per_page': '20'});
+      final response = await http.get(uri).timeout(const Duration(seconds: 25));
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode != 200 || data is! Map || data['ok'] != true) throw Exception(data is Map ? data['message'] ?? 'دریافت فهرست ناموفق بود.' : 'دریافت فهرست ناموفق بود.');
+      final results = (data['items'] as List? ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      if (!mounted) return;
+      setState(() {
+        items.addAll(results);
+        page = nextPage;
+        totalPages = int.tryParse(data['total_pages']?.toString() ?? '1') ?? 1;
+      });
+    } catch (e) {
+      if (mounted && !more) setState(() => error = e.toString().replaceFirst('Exception: ', ''));
+      else if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    } finally {
+      if (mounted) setState(() { loading = false; loadingMore = false; });
+    }
+  }
+
+  void openItem(Map<String, dynamic> item) {
+    final id = int.tryParse(item['id']?.toString() ?? '') ?? 0;
+    if (id <= 0) return;
+    if (item['post_type'] == 'vcm_memorial' || item['post_type'] == 'vcmmp_person') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialDetailPage(id: id)));
+    } else {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ContentDetailPage(id: id)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: Text(widget.title)),
+      body: loading ? const Center(child: CircularProgressIndicator()) : error.isNotEmpty
+        ? Center(child: Text(error))
+        : items.isEmpty ? const Center(child: Text('موردی برای نمایش وجود ندارد.'))
+        : RefreshIndicator(
+            onRefresh: () => load(),
+            child: ListView.builder(
+              padding: const EdgeInsets.all(12),
+              itemCount: items.length + (page < totalPages ? 1 : 0),
+              itemBuilder: (context, index) {
+                if (index == items.length) {
+                  return Padding(padding: const EdgeInsets.all(14), child: Center(child: loadingMore
+                    ? const CircularProgressIndicator()
+                    : OutlinedButton(onPressed: () => load(more: true), child: const Text('موارد بیشتر'))));
+                }
+                final item = items[index];
+                final image = item['image']?.toString() ?? '';
+                return Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    leading: image.isEmpty ? const CircleAvatar(child: Icon(Icons.article_outlined)) : ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(image, width: 58, height: 58, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined))),
+                    title: Text(item['title']?.toString() ?? ''),
+                    subtitle: Text(item['excerpt']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
+                    trailing: const Icon(Icons.chevron_left, color: Color(0xFFC9953F)),
+                    onTap: () => openItem(item),
+                  ),
+                );
+              },
+            ),
+          ),
+    ),
+  );
+}
 
 class ContentDetailPage extends StatefulWidget {
   const ContentDetailPage({super.key, required this.id});
