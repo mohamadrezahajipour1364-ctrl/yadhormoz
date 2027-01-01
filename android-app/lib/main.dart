@@ -28,7 +28,13 @@ class YadHormozApp extends StatelessWidget {
     const gold = Color(0xFFC9953F);
     return MaterialApp(
       navigatorKey: appNavigatorKey,
-      builder: (context, child) => AppShell(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => Overlay(
+        initialEntries: [
+          OverlayEntry(
+            builder: (_) => AppShell(child: child ?? const SizedBox.shrink()),
+          ),
+        ],
+      ),
       debugShowCheckedModeBanner: false,
       title: 'یاد هرمز',
       theme: ThemeData(
