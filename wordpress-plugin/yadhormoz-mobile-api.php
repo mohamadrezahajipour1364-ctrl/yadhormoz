@@ -93,6 +93,30 @@ final class YadHormoz_Mobile_API {
 			self::REST_NAMESPACE,
 			'/member/memorials',
 			array(
+				array(
+					'methods' => WP_REST_Server::READABLE,
+					'callback' => array( __CLASS__, 'member_memorials' ),
+					'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
+				),
+				array(
+					'methods' => WP_REST_Server::CREATABLE,
+					'callback' => array( __CLASS__, 'save_member_memorial' ),
+					'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
+				),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/memorials/(?P<id>\\d+)',
+			array(
+				'methods' => 'PUT',
+				'callback' => array( __CLASS__, 'save_member_memorial' ),
+				'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
+				'args' => array( 'id' => array( 'sanitize_callback' => 'absint' ) ),
+			)
+		);
+
+			array(
 				'methods' => WP_REST_Server::READABLE,
 				'callback' => array( __CLASS__, 'member_memorials' ),
 				'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
@@ -261,6 +285,83 @@ final class YadHormoz_Mobile_API {
 			);
 		}
 		return rest_ensure_response( array( 'ok' => true, 'items' => $items, 'count' => count( $items ) ) );
+	}
+
+	/** Save a member-owned memorial using the plugin's configured fields and fee mode. */
+	public static function save_member_memorial( WP_REST_Request $request ) {
+		$user_id = get_current_user_id();
+		if ( ! $user_id || ! in_array( 'vcm_member', (array) wp_get_current_user()->roles, true ) ) {
+			return new WP_Error( 'member_only', 'این عملیات فقط برای اعضای آرامستان مجاز است.', array( 'status' => 403 ) );
+		}
+		if ( ! post_type_exists( 'vcm_memorial' ) || ! class_exists( 'VCM_Memorial_Pages_Pro' ) ) {
+			return new WP_Error( 'memorial_plugin_unavailable', 'افزونه ساخت صفحات یادبود فعال نیست.', array( 'status' => 503 ) );
+		}
+		$settings = wp_parse_args( get_option( 'vcmmp_settings', array() ), array( 'fee_mode' => 'free', 'fields' => array() ) );
+		if ( 'free' !== ( $settings['fee_mode'] ?? 'free' ) ) {
+			return new WP_Error( 'payment_flow_required', 'ثبت صفحه در حال حاضر نیازمند پرداخت است؛ این مرحله باید از مسیر پرداخت افزونه تکمیل شود.', array( 'status' => 402 ) );
+		}
+		$id = absint( $request->get_param( 'id' ) );
+		if ( $id ) {
+			$existing = get_post( $id );
+			if ( ! $existing || 'vcm_memorial' !== $existing->post_type || (int) $existing->post_author !== $user_id ) {
+				return new WP_Error( 'memorial_forbidden', 'این صفحه متعلق به حساب شما نیست.', array( 'status' => 403 ) );
+			}
+			$payment = (string) get_post_meta( $id, '_vcmmp_payment_status', true );
+			if ( $payment && 'paid' !== $payment ) {
+				return new WP_Error( 'payment_pending', 'تا تعیین تکلیف پرداخت، ویرایش این صفحه امکان‌پذیر نیست.', array( 'status' => 409 ) );
+			}
+		}
+		$name = sanitize_text_field( (string) $request->get_param( 'full_name' ) );
+		if ( '' === $name ) {
+			return new WP_Error( 'name_required', 'نام متوفی الزامی است.', array( 'status' => 400 ) );
+		}
+		$allowed_fields = array();
+		foreach ( (array) ( $settings['fields'] ?? array() ) as $field ) {
+			if ( ! is_array( $field ) ) { continue; }
+			$key = sanitize_key( $field['key'] ?? '' );
+			$label = sanitize_text_field( $field['label'] ?? '' );
+			if ( '' !== $key && '' !== $label && ! in_array( $key, array( 'full_name', 'portrait', 'owner' ), true ) ) {
+				$allowed_fields[$key] = array( 'label' => $label, 'required' => ! empty( $field['required'] ) );
+			}
+		}
+		$input_fields = $request->get_param( 'custom_fields' );
+		$input_fields = is_array( $input_fields ) ? $input_fields : array();
+		foreach ( $allowed_fields as $key => $field ) {
+			$value = sanitize_textarea_field( (string) ( $input_fields[$key] ?? '' ) );
+			if ( $field['required'] && '' === trim( $value ) ) {
+				return new WP_Error( 'required_field', sprintf( 'تکمیل فیلد «%s» الزامی است.', $field['label'] ), array( 'status' => 400 ) );
+			}
+			$input_fields[$key] = $value;
+		}
+		$prefix = sanitize_text_field( (string) $request->get_param( 'title_prefix' ) );
+		$titles = (array) ( $settings['memorial_titles'] ?? array( 'مرحوم', 'مرحومه', 'شهید', 'شادروان' ) );
+		if ( '' !== $prefix && ! in_array( $prefix, $titles, true ) ) { $prefix = ''; }
+		$data = array(
+			'post_type' => 'vcm_memorial',
+			'post_title' => $name,
+			'post_status' => $id ? get_post_status( $id ) : 'publish',
+			'post_author' => $user_id,
+		);
+		if ( $id ) { $data['ID'] = $id; }
+		else {
+			$duplicate = get_posts( array( 'post_type' => 'vcm_memorial', 'post_status' => array( 'publish', 'pending', 'draft' ), 'author' => $user_id, 'title' => $name, 'numberposts' => 1, 'fields' => 'ids' ) );
+			if ( $duplicate ) { return new WP_Error( 'possible_duplicate', 'صفحه‌ای با همین نام قبلاً در حساب شما ثبت شده است.', array( 'status' => 409, 'memorial_id' => (int) $duplicate[0] ) ); }
+		}
+		$saved = wp_insert_post( $data, true );
+		if ( is_wp_error( $saved ) ) { return $saved; }
+		if ( ! $id ) {
+			update_post_meta( $saved, '_vcmmp_condolence_seen', 0 );
+			update_post_meta( $saved, '_vcmmp_image_package', 'free' );
+		}
+		update_post_meta( $saved, '_vcmmp_title_prefix', $prefix );
+		foreach ( $allowed_fields as $key => $field ) {
+			update_post_meta( $saved, '_vcmmp_custom_' . $key, (string) ( $input_fields[$key] ?? '' ) );
+		}
+		$lat = (string) $request->get_param( 'burial_lat' );
+		$lng = (string) $request->get_param( 'burial_lng' );
+		if ( '' !== $lat && is_numeric( $lat ) && abs( (float) $lat ) <= 90 ) { update_post_meta( $saved, '_vcmmp_burial_lat', (string) (float) $lat ); }
+		if ( '' !== $lng && is_numeric( $lng ) && abs( (float) $lng ) <= 180 ) { update_post_meta( $saved, '_vcmmp_burial_lng', (string) (float) $lng ); }
+		return rest_ensure_response( array( 'ok' => true, 'id' => (int) $saved, 'status' => get_post_status( $saved ), 'url' => get_permalink( $saved ), 'message' => $id ? 'اطلاعات صفحه ذخیره شد.' : 'صفحه یادبود ثبت شد.' ) );
 	}
 
 	public static function current_member( WP_REST_Request $request ) {
