@@ -1125,9 +1125,20 @@ final class YadHormoz_Mobile_API {
 			array_map( 'absint', (array) get_post_meta( $id, '_vcmmp_owned_attachments', true ) )
 		);
 		foreach ( array_unique( array_filter( $attachment_ids ) ) as $attachment_id ) {
-			if ( 'attachment' === get_post_type( $attachment_id ) && (int) get_post_field( 'post_parent', $attachment_id ) === $id ) {
-				wp_delete_attachment( $attachment_id, true );
-			}
+			if ( 'attachment' !== get_post_type( $attachment_id ) || (int) get_post_field( 'post_parent', $attachment_id ) !== $id ) { continue; }
+			$used_elsewhere = get_posts( array(
+				'post_type' => 'any', 'post_status' => 'any', 'posts_per_page' => 1, 'fields' => 'ids',
+				'post__not_in' => array( $id ),
+				'meta_query' => array( 'relation' => 'OR', array( 'key' => '_thumbnail_id', 'value' => $attachment_id ), array( 'key' => '_vcmmp_gravestone_id', 'value' => $attachment_id ) ),
+			) );
+			$url = wp_get_attachment_url( $attachment_id );
+			$content_refs = $url ? get_posts( array( 'post_type' => 'any', 'post_status' => 'any', 'posts_per_page' => 1, 'fields' => 'ids', 'post__not_in' => array( $id ), 's' => $url ) ) : array();
+			if ( ! $used_elsewhere && ! $content_refs ) { wp_delete_attachment( $attachment_id, true ); }
+		}
+		$order_id = absint( get_post_meta( $id, '_vcmmp_order_id', true ) );
+		if ( $order_id && function_exists( 'wc_get_order' ) ) {
+			$order = wc_get_order( $order_id );
+			if ( $order ) { $order->delete_meta_data( '_vcmmp_memorial_id' ); $order->delete_meta_data( '_vcmmp_memorial_owner' ); $order->save(); }
 		}
 		$related_types = array(
 			'vcm_memorial_note' => '_vcmmp_memorial_id',
