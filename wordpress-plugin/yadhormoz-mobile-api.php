@@ -1445,6 +1445,8 @@ final class YadHormoz_Mobile_API {
 					'title' => sanitize_text_field( $menu_item->title ),
 					'url' => esc_url_raw( $menu_item->url ),
 					'parent' => absint( $menu_item->menu_item_parent ),
+					'object' => sanitize_key( $menu_item->object ),
+					'object_id' => absint( $menu_item->object_id ),
 				);
 			}
 		}
