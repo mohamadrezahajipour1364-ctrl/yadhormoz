@@ -36,6 +36,17 @@ final class YadHormoz_Mobile_API {
 
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/memorial/(?P<id>\\d+)',
+			array(
+				'methods' => WP_REST_Server::READABLE,
+				'callback' => array( __CLASS__, 'memorial_detail' ),
+				'permission_callback' => '__return_true',
+				'args' => array( 'id' => array( 'sanitize_callback' => 'absint' ) ),
+			)
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/search',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
@@ -308,6 +319,49 @@ final class YadHormoz_Mobile_API {
 				),
 			)
 		);
+	}
+
+	/** Return only published memorial information for the native detail screen. */
+	public static function memorial_detail( WP_REST_Request $request ) {
+		$id = absint( $request->get_param( 'id' ) );
+		$post = get_post( $id );
+		if ( ! $post || 'vcm_memorial' !== $post->post_type || 'publish' !== $post->post_status ) {
+			return new WP_Error( 'memorial_not_found', 'صفحه یادبود پیدا نشد.', array( 'status' => 404 ) );
+		}
+		$custom = array();
+		$all_meta = get_post_meta( $id );
+		foreach ( $all_meta as $key => $values ) {
+			if ( 0 === strpos( $key, '_vcmmp_custom_' ) ) {
+				$custom[substr( $key, strlen( '_vcmmp_custom_' ) )] = isset( $values[0] ) ? sanitize_text_field( maybe_unserialize( $values[0] ) ) : '';
+			}
+		}
+		$portrait = get_the_post_thumbnail_url( $post, 'large' );
+		$stone_id = absint( get_post_meta( $id, '_vcmmp_gravestone_id', true ) );
+		$stone = $stone_id ? wp_get_attachment_image_url( $stone_id, 'large' ) : '';
+		$notes_query = new WP_Query( array(
+			'post_type' => 'vcm_memorial_note', 'post_status' => 'publish',
+			'posts_per_page' => 50, 'meta_key' => '_vcmmp_memorial_id',
+			'meta_value' => $id, 'orderby' => 'date', 'order' => 'DESC',
+		) );
+		$notes = array();
+		foreach ( $notes_query->posts as $note ) {
+			$notes[] = array(
+				'name' => get_the_title( $note ),
+				'body' => wp_strip_all_tags( $note->post_content ),
+				'relation' => sanitize_text_field( (string) get_post_meta( $note->ID, '_vcmmp_relation', true ) ),
+				'reply' => sanitize_textarea_field( (string) get_post_meta( $note->ID, '_vcmmp_owner_reply', true ) ),
+			);
+		}
+		return rest_ensure_response( array(
+			'ok' => true, 'id' => $id, 'title' => get_the_title( $post ),
+			'url' => get_permalink( $post ), 'portrait' => $portrait ? $portrait : '',
+			'gravestone' => $stone ? $stone : '', 'fields' => $custom,
+			'bio' => sanitize_textarea_field( (string) get_post_meta( $id, '_vcmmp_bio', true ) ),
+			'burial_lat' => (string) get_post_meta( $id, '_vcmmp_burial_lat', true ),
+			'burial_lng' => (string) get_post_meta( $id, '_vcmmp_burial_lng', true ),
+			'fatiha_count' => absint( get_post_meta( $id, '_vcmmp_fatiha_count', true ) ),
+			'notes' => $notes,
+		) );
 	}
 
 	/** Uses the exact matching routine already used by the WordPress theme when available. */
