@@ -176,6 +176,12 @@ final class YadHormoz_Mobile_API {
 					'args' => array( 'id' => array( 'sanitize_callback' => 'absint' ) ),
 				),
 				array(
+					'methods' => WP_REST_Server::DELETABLE,
+					'callback' => array( __CLASS__, 'delete_member_memorial' ),
+					'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
+					'args' => array( 'id' => array( 'sanitize_callback' => 'absint' ) ),
+				),
+				array(
 					'methods' => 'PUT',
 					'callback' => array( __CLASS__, 'save_member_memorial' ),
 					'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
@@ -901,6 +907,37 @@ final class YadHormoz_Mobile_API {
 			);
 		}
 		return rest_ensure_response( array( 'ok' => true, 'items' => $items, 'count' => count( $items ) ) );
+	}
+
+	/** Delete a member-owned memorial and its plugin-owned related records and attachments. */
+	public static function delete_member_memorial( WP_REST_Request $request ) {
+		$id = absint( $request['id'] );
+		$user = wp_get_current_user();
+		$post = get_post( $id );
+		if ( ! $user->exists() || ! in_array( 'vcm_member', (array) $user->roles, true ) || ! $post || 'vcm_memorial' !== $post->post_type || (int) $post->post_author !== (int) $user->ID ) {
+			return new WP_Error( 'memorial_delete_forbidden', 'این صفحه متعلق به حساب شما نیست یا اجازه حذف آن را ندارید.', array( 'status' => 403 ) );
+		}
+		$attachment_ids = array_merge(
+			array( absint( get_post_thumbnail_id( $id ) ), absint( get_post_meta( $id, '_vcmmp_gravestone_id', true ) ) ),
+			array_map( 'absint', (array) get_post_meta( $id, '_vcmmp_owned_attachments', true ) )
+		);
+		foreach ( array_unique( array_filter( $attachment_ids ) ) as $attachment_id ) {
+			if ( 'attachment' === get_post_type( $attachment_id ) && (int) get_post_field( 'post_parent', $attachment_id ) === $id ) {
+				wp_delete_attachment( $attachment_id, true );
+			}
+		}
+		$related_types = array(
+			'vcm_memorial_note' => '_vcmmp_memorial_id',
+			'vcmmp_payreq' => '_vcmmp_memorial_id',
+			'vcmmp_collab_req' => '_vcmmp_request_memorial',
+		);
+		foreach ( $related_types as $type => $meta_key ) {
+			$related = get_posts( array( 'post_type' => $type, 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids', 'meta_key' => $meta_key, 'meta_value' => $id ) );
+			foreach ( $related as $related_id ) { wp_delete_post( $related_id, true ); }
+		}
+		$deleted = wp_delete_post( $id, true );
+		if ( ! $deleted ) { return new WP_Error( 'memorial_delete_failed', 'حذف صفحه یادبود انجام نشد.', array( 'status' => 500 ) ); }
+		return rest_ensure_response( array( 'ok' => true, 'message' => 'صفحه یادبود و اطلاعات وابسته آن حذف شد.' ) );
 	}
 
 	/** Return editable data for a memorial owned by the authenticated member. */
