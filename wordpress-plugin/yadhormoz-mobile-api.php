@@ -298,6 +298,12 @@ final class YadHormoz_Mobile_API {
 
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/member/memorials/(?P<id>\\d+)/checkout',
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( __CLASS__, 'resume_memorial_checkout' ), 'permission_callback' => array( __CLASS__, 'require_mobile_token' ) )
+		);
+
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/member/memorials/(?P<id>\\d+)/transfer',
 			array(
 				'methods' => WP_REST_Server::CREATABLE,
@@ -1557,6 +1563,21 @@ final class YadHormoz_Mobile_API {
 	}
 
 	/** Submit a card-transfer tracking reference into the original plugin payment queue. */
+	public static function resume_memorial_checkout( WP_REST_Request $request ) {
+		$id = absint( $request['id'] );
+		$post = get_post( $id );
+		if ( ! $post || 'vcm_memorial' !== $post->post_type || (int) $post->post_author !== get_current_user_id() ) {
+			return new WP_Error( 'checkout_forbidden', 'این صفحه متعلق به حساب شما نیست.', array( 'status' => 403 ) );
+		}
+		if ( 'online' !== get_post_meta( $id, '_vcmmp_payment_method', true ) || 'unpaid' !== get_post_meta( $id, '_vcmmp_payment_status', true ) || ! function_exists( 'wc_get_order' ) ) {
+			return new WP_Error( 'checkout_unavailable', 'پرداخت آنلاین برای این صفحه در دسترس نیست.', array( 'status' => 409 ) );
+		}
+		$order_id = absint( get_post_meta( $id, '_vcmmp_order_id', true ) );
+		$order = $order_id ? wc_get_order( $order_id ) : false;
+		if ( ! $order ) { return new WP_Error( 'checkout_order_missing', 'سفارش پرداخت پیدا نشد.', array( 'status' => 404 ) ); }
+		return rest_ensure_response( array( 'ok' => true, 'checkout_url' => esc_url_raw( $order->get_checkout_payment_url() ) ) );
+	}
+
 	public static function submit_member_transfer( WP_REST_Request $request ) {
 		$id = absint( $request->get_param( 'id' ) );
 		$post = get_post( $id );
