@@ -72,6 +72,8 @@ jobs:
               source = source.replace("  flutter_secure_storage: ^9.2.4", "  flutter_secure_storage: ^9.2.4\n  image_picker: ^1.1.2")
           if "  audioplayers:" not in source:
               source = source.replace("  image_picker: ^1.1.2", "  image_picker: ^1.1.2\n  audioplayers: ^6.1.0")
+          if "  file_picker:" not in source:
+              source = source.replace("  audioplayers: ^6.1.0", "  audioplayers: ^6.1.0\n  file_picker: ^8.1.7")
           path.write_text(source, encoding="utf-8")
           PY
 
