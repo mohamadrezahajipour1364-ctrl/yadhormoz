@@ -2609,7 +2609,7 @@ class _FamilyRelationsPageState extends State<FamilyRelationsPage>{
                 ] else if (!searching && term.text.trim().length >= 2)
                   const Text('نتیجه‌ای برای این جست‌وجو پیدا نشد.'),
                 const SizedBox(height: 8),
-                TextField(controller: relation, decoration: const InputDecoration(labelText: 'نسبت متوفی انتخاب‌شده با صفحه شما')),
+                TextField(controller: relation, onChanged: (_) => refresh(() { reciprocalOptions = []; reciprocal = null; }), decoration: const InputDecoration(labelText: 'نسبت متوفی انتخاب‌شده با صفحه شما')),
                 const SizedBox(height: 6),
                 Align(alignment: Alignment.centerLeft, child: TextButton.icon(
                   onPressed: chosen == null || relation.text.trim().isEmpty ? null : () async {
