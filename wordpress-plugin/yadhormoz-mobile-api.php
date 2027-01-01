@@ -1053,9 +1053,13 @@ final class YadHormoz_Mobile_API {
 				'ok'       => true,
 				'settings' => $settings,
 				'branding' => array(
-					'name' => get_bloginfo( 'name' ),
-					'tagline' => get_bloginfo( 'description' ),
+					'name' => self::theme_value( 'yg_brand', get_bloginfo( 'name' ) ),
+					'tagline' => self::theme_value( 'yg_tagline', get_bloginfo( 'description' ) ),
 					'logo' => $logo_url ? $logo_url : '',
+				),
+				'search' => array(
+					'title' => self::theme_value( 'yg_search_title', 'جستجوی متوفیان' ),
+					'text' => self::theme_value( 'yg_search_text', 'برای یافتن صفحه یادبود، مشخصات موردنظر را وارد کنید' ),
 				),
 				'hero'     => array(
 					'title' => self::theme_value( 'yg_hero_title', 'یادشان همیشه جاودان' ),
