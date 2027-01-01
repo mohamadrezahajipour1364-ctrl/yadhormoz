@@ -796,6 +796,14 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<void> shareToWhatsApp() async {
+    final link = data?['url']?.toString() ?? '';
+    if (link.isEmpty) return;
+    final message = 'یاد هرمز | ${data?['title'] ?? ''}\n$link';
+    final uri = Uri.https('wa.me', '/', {'text': message});
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
   Future<void> requestCollaboration() async {
     if (widget.token == null || widget.token!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('برای درخواست همکاری ابتدا وارد حساب شوید.')));
@@ -917,7 +925,7 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: const Text('صفحه یادبود')),
+      appBar: AppBar(title: const Text('صفحه یادبود'), actions: [IconButton(tooltip: 'اشتراک‌گذاری در واتساپ', onPressed: shareToWhatsApp, icon: const Icon(Icons.share_outlined))]),
       body: FutureBuilder<Map<String, dynamic>>(
         future: request,
         builder: (context, snapshot) {
