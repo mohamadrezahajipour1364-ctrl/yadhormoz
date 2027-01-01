@@ -11,6 +11,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 final GlobalKey<_HomePageState> homePageKey = GlobalKey<_HomePageState>();
+final AudioPlayer memorialAudioPlayer = AudioPlayer();
 
 Color _themeColor(dynamic value, Color fallback) {
   final raw = value?.toString().replaceFirst('#', '') ?? '';
@@ -216,58 +217,168 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> showAccountDialog() async {
     if (account != null) {
-      await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF191713),
-        title: const Text('حساب کاربری'),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(account?['name']?.toString() ?? ''),
-          const SizedBox(height: 6),
-          Text(account?['email']?.toString() ?? ''),
-          const SizedBox(height: 6),
-          Text(account?['phone']?.toString() ?? ''),
-        ]),
-        actions: [
-          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberProfilePage(token: authToken ?? '', initial: Map<String, dynamic>.from(account ?? {}), onSaved: (user) { if (mounted) setState(() => account = user); }, onPasswordChanged: () async { await secureStorage.delete(key: 'yhm_mobile_token'); if (mounted) setState(() { authToken = null; account = null; }); }))); }, child: const Text('ویرایش اطلاعات حساب')),
-          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => CreateMemorialPage(token: authToken ?? ''))); }, child: const Text('ایجاد صفحه یادبود')),
-          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken ?? ''))); }, child: const Text('صفحات ایجادشده')),
-          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportTicketsPage(token: authToken ?? ''))); }, child: const Text('تیکت‌های پشتیبانی')),
-          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAdsPage(token: authToken ?? ''))); }, child: const Text('تبلیغات من')),
-          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberPeoplePage(token: authToken ?? ''))); }, child: const Text('معرفی‌های چهره من')),
-          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAnnouncementsPage(token: authToken ?? ''))); }, child: const Text('اعلامیه‌های من')),
-          TextButton(onPressed: () { Navigator.pop(ctx); logout(); }, child: const Text('خروج از حساب')),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
-        ],
-      ));
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => Dialog.fullscreen(
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              appBar: AppBar(
+                title: const Text('ابزارها و حساب کاربری'),
+                leading: IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+              ),
+              body: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Card(
+                    child: ListTile(
+                      leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                      title: Text(account?['name']?.toString() ?? 'حساب کاربری'),
+                      subtitle: Text(account?['phone']?.toString() ?? account?['email']?.toString() ?? ''),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text('مدیریت حساب', style: TextStyle(color: gold, fontWeight: FontWeight.bold)),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.manage_accounts_outlined),
+                    title: const Text('ویرایش اطلاعات حساب'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberProfilePage(
+                        token: authToken ?? '',
+                        initial: Map<String, dynamic>.from(account ?? {}),
+                        onSaved: (user) { if (mounted) setState(() => account = user); },
+                        onPasswordChanged: () async {
+                          await secureStorage.delete(key: 'yhm_mobile_token');
+                          if (mounted) setState(() { authToken = null; account = null; });
+                        },
+                      )));
+                    },
+                  ),
+                  const Divider(),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text('ابزارهای من', style: TextStyle(color: gold, fontWeight: FontWeight.bold)),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.add_circle_outline),
+                    title: const Text('ایجاد صفحه یادبود'),
+                    onTap: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => CreateMemorialPage(token: authToken ?? ''))); },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.collections_bookmark_outlined),
+                    title: const Text('صفحات یادبود ایجادشده'),
+                    onTap: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken ?? ''))); },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.support_agent),
+                    title: const Text('تیکت‌های پشتیبانی'),
+                    onTap: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportTicketsPage(token: authToken ?? ''))); },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.campaign_outlined),
+                    title: const Text('تبلیغات من'),
+                    onTap: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAdsPage(token: authToken ?? ''))); },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.person_search_outlined),
+                    title: const Text('معرفی‌های چهره من'),
+                    onTap: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberPeoplePage(token: authToken ?? ''))); },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.announcement_outlined),
+                    title: const Text('اعلامیه‌های من'),
+                    onTap: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAnnouncementsPage(token: authToken ?? ''))); },
+                  ),
+                  const Divider(),
+                  ListTile(
+                    leading: const Icon(Icons.logout, color: Colors.redAccent),
+                    title: const Text('خروج از حساب', style: TextStyle(color: Colors.redAccent)),
+                    onTap: () { Navigator.pop(ctx); logout(); },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
       return;
     }
+
     bool register = false;
     final login = TextEditingController();
     final password = TextEditingController();
     final name = TextEditingController();
     final phone = TextEditingController();
-    await showDialog<void>(context: context, builder: (ctx) => StatefulBuilder(
-      builder: (ctx, refresh) => AlertDialog(
-        backgroundColor: const Color(0xFF191713),
-        title: Text(register ? 'ایجاد حساب کاربری' : 'ورود به حساب'),
-        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (register) _searchField(name, 'نام و نام خانوادگی'),
-          if (register) _searchField(phone, 'شماره موبایل (مثلاً 09123456789)'),
-          _searchField(login, register ? 'نام کاربری دلخواه' : 'نام کاربری یا شماره موبایل'),
-          Padding(padding: const EdgeInsets.only(bottom: 10), child: TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'رمز عبور', filled: true, fillColor: Color(0xFF0D0C0A), border: OutlineInputBorder()))),
-          if (register) const Text('رمز عبور باید حداقل ۸ نویسه باشد.', style: TextStyle(color: Colors.white60)),
-        ])),
-        actions: [
-          TextButton(onPressed: () => refresh(() => register = !register),
-            child: Text(register ? 'قبلاً حساب دارم' : 'ثبت‌نام')),
-          FilledButton(
-            onPressed: authBusy ? null : () => authenticate(
-              register: register, login: login.text, password: password.text,
-              name: name.text, phone: phone.text),
-            child: authBusy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                : Text(register ? 'ثبت‌نام' : 'ورود')),
-        ],
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, refresh) => Dialog.fullscreen(
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: Scaffold(
+              appBar: AppBar(
+                title: Text(register ? 'ایجاد حساب کاربری' : 'ورود به حساب کاربری'),
+                leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+              ),
+              body: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                children: [
+                  const Icon(Icons.account_circle_outlined, size: 72, color: gold),
+                  const SizedBox(height: 20),
+                  Text(register ? 'ثبت‌نام در یاد هرمز' : 'خوش آمدید',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 22, color: gold, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 24),
+                  if (register) _searchField(name, 'نام و نام خانوادگی'),
+                  if (register) _searchField(phone, 'شماره موبایل (مثلاً 09123456789)'),
+                  _searchField(login, register ? 'نام کاربری دلخواه' : 'نام کاربری یا شماره موبایل'),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: TextField(
+                      controller: password,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'رمز عبور',
+                        filled: true,
+                        fillColor: Color(0xFF0D0C0A),
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  if (register) const Text('رمز عبور باید حداقل ۸ نویسه باشد.', style: TextStyle(color: Colors.white60)),
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: authBusy ? null : () => authenticate(
+                      register: register, login: login.text, password: password.text,
+                      name: name.text, phone: phone.text),
+                    child: authBusy
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Text(register ? 'ایجاد حساب' : 'ورود'),
+                  ),
+                  TextButton(
+                    onPressed: () => refresh(() => register = !register),
+                    child: Text(register ? 'قبلاً حساب دارم؛ ورود' : 'حساب ندارم؛ ثبت‌نام'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
-    ));
+    );
+    login.dispose();
+    password.dispose();
+    name.dispose();
+    phone.dispose();
   }
 
   Future<void> loadHome() async {
@@ -679,7 +790,7 @@ class _HomePageState extends State<HomePage> {
             IconButton(
               tooltip: 'حساب کاربری',
               onPressed: showAccountDialog,
-              icon: Icon(account == null ? Icons.account_circle_outlined : Icons.account_circle, color: gold),
+              icon: const Icon(Icons.menu, color: gold),
             ),
             IconButton(
               tooltip: 'تازه‌سازی',
@@ -938,13 +1049,11 @@ class MemorialAudioSection extends StatefulWidget {
   State<MemorialAudioSection> createState() => _MemorialAudioSectionState();
 }
 class _MemorialAudioSectionState extends State<MemorialAudioSection> {
-  final AudioPlayer player = AudioPlayer();
+  final AudioPlayer player = memorialAudioPlayer;
   String? selectedUrl;
   String? selectedCategory;
   String? loadedUrl;
   bool playing = false;
-  @override
-  void dispose() { player.dispose(); super.dispose(); }
   Future<void> play(String url) async {
     if (url.isEmpty) return;
     try {
@@ -1258,7 +1367,7 @@ class _MemorialDetailPageState extends State<MemorialDetailPage> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text('زندگی‌نامه', style: TextStyle(color: accent, fontSize: 19, fontWeight: FontWeight.bold)),
                         const SizedBox(height: 10),
-                        Text(biography, style: TextStyle(color: pageText, height: 2)),
+                        Text(biography, textAlign: TextAlign.right, textDirection: TextDirection.rtl, style: TextStyle(color: pageText, height: 2)),
                       ]),
                     ),
                   ),
