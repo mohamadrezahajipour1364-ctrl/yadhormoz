@@ -7,8 +7,10 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
+
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
+final GlobalKey<_HomePageState> homePageKey = GlobalKey<_HomePageState>();
 
 void main() => runApp(const YadHormozApp());
 
@@ -19,6 +21,8 @@ class YadHormozApp extends StatelessWidget {
   Widget build(BuildContext context) {
     const gold = Color(0xFFC9953F);
     return MaterialApp(
+      navigatorKey: appNavigatorKey,
+      builder: (context, child) => AppShell(child: child ?? const SizedBox.shrink()),
       debugShowCheckedModeBanner: false,
       title: 'یاد هرمز',
       theme: ThemeData(
@@ -36,9 +40,65 @@ class YadHormozApp extends StatelessWidget {
           centerTitle: true,
         ),
       ),
-      home: const HomePage(),
+      home: HomePage(key: homePageKey),
     );
   }
+}
+
+class AppShell extends StatefulWidget {
+  const AppShell({super.key, required this.child});
+  final Widget child;
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+class _AppShellState extends State<AppShell> {
+  int selectedIndex = 0;
+  Future<void> selectDestination(int index) async {
+    setState(() => selectedIndex = index);
+    final navigator = appNavigatorKey.currentState;
+    final home = homePageKey.currentState;
+    switch (index) {
+      case 0:
+        navigator?.popUntil((route) => route.isFirst);
+        await home?.loadHome();
+        break;
+      case 1:
+        await home?.showSearchDialog();
+        if (mounted) setState(() => selectedIndex = 0);
+        break;
+      case 2:
+        await navigator?.push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'memorials', title: 'یادبودها')));
+        break;
+      case 3:
+        await navigator?.push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'announcements', title: 'اعلامیه‌ها')));
+        break;
+      case 4:
+        await home?.showAccountDialog();
+        if (mounted) setState(() => selectedIndex = 0);
+        break;
+    }
+  }
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Column(children: [
+      Expanded(child: widget.child),
+      SafeArea(top: false, child: NavigationBar(
+        height: 66,
+        backgroundColor: const Color(0xFF1A1F2B),
+        indicatorColor: const Color(0xFF3A2A16),
+        selectedIndex: selectedIndex,
+        onDestinationSelected: selectDestination,
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'خانه'),
+          NavigationDestination(icon: Icon(Icons.search), selectedIcon: Icon(Icons.search), label: 'جستجو'),
+          NavigationDestination(icon: Icon(Icons.local_florist_outlined), selectedIcon: Icon(Icons.local_florist), label: 'یادبودها'),
+          NavigationDestination(icon: Icon(Icons.campaign_outlined), selectedIcon: Icon(Icons.campaign), label: 'اعلامیه‌ها'),
+          NavigationDestination(icon: Icon(Icons.account_circle_outlined), selectedIcon: Icon(Icons.account_circle), label: 'حساب'),
+        ],
+      )),
+    ]),
+  );
 }
 
 class HomePage extends StatefulWidget {
@@ -154,7 +214,8 @@ class _HomePageState extends State<HomePage> {
         ]),
         actions: [
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberProfilePage(token: authToken ?? '', initial: Map<String, dynamic>.from(account ?? {}), onSaved: (user) { if (mounted) setState(() => account = user); }, onPasswordChanged: () async { await secureStorage.delete(key: 'yhm_mobile_token'); if (mounted) setState(() { authToken = null; account = null; }); }))); }, child: const Text('ویرایش اطلاعات حساب')),
-          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken ?? ''))); }, child: const Text('صفحات یادبود من')),
+          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => CreateMemorialPage(token: authToken ?? ''))); }, child: const Text('ایجاد صفحه یادبود')),
+          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken ?? ''))); }, child: const Text('صفحات ایجادشده')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportTicketsPage(token: authToken ?? ''))); }, child: const Text('تیکت‌های پشتیبانی')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAdsPage(token: authToken ?? ''))); }, child: const Text('تبلیغات من')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberPeoplePage(token: authToken ?? ''))); }, child: const Text('معرفی‌های چهره من')),
@@ -487,13 +548,15 @@ class _HomePageState extends State<HomePage> {
         return;
       }
       if (loadedMusicUrl != url) {
-        await musicPlayer.setSourceUrl(url);
+        await musicPlayer.stop();
         await musicPlayer.setReleaseMode(ReleaseMode.loop);
         final volume = (int.tryParse(music['volume']?.toString() ?? '25') ?? 25).clamp(0, 100);
         await musicPlayer.setVolume(volume / 100);
+        await musicPlayer.play(UrlSource(url));
         loadedMusicUrl = url;
+      } else {
+        await musicPlayer.resume();
       }
-      await musicPlayer.resume();
       if (mounted) setState(() => musicPlaying = true);
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('پخش موسیقی انجام نشد: ${e.toString()}')));
@@ -541,50 +604,6 @@ class _HomePageState extends State<HomePage> {
           ),
         ]),
       ),
-    );
-  }
-
-  Widget _bottomNavigation() {
-    const destinations = <NavigationDestination>[
-      NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'خانه'),
-      NavigationDestination(icon: Icon(Icons.search), selectedIcon: Icon(Icons.search), label: 'جستجو'),
-      NavigationDestination(icon: Icon(Icons.local_florist_outlined), selectedIcon: Icon(Icons.local_florist), label: 'یادبودها'),
-      NavigationDestination(icon: Icon(Icons.campaign_outlined), selectedIcon: Icon(Icons.campaign), label: 'اعلامیه‌ها'),
-      NavigationDestination(icon: Icon(Icons.account_circle_outlined), selectedIcon: Icon(Icons.account_circle), label: 'حساب'),
-    ];
-    final index = selectedBottomIndex.clamp(0, destinations.length - 1);
-    return NavigationBar(
-      height: 68,
-      backgroundColor: const Color(0xFF11110F),
-      indicatorColor: const Color(0xFF3A2A16),
-      selectedIndex: index,
-      destinations: destinations,
-      onDestinationSelected: (next) async {
-        if (!mounted) return;
-        setState(() => selectedBottomIndex = next);
-        switch (next) {
-          case 0:
-            await loadHome();
-            break;
-          case 1:
-            await showSearchDialog();
-            break;
-          case 2:
-            await Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => ArchivePage(section: 'memorials', title: 'یادبودها'),
-            ));
-            break;
-          case 3:
-            await Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => ArchivePage(section: 'announcements', title: 'اعلامیه‌ها'),
-            ));
-            break;
-          case 4:
-            await showAccountDialog();
-            break;
-        }
-        if (mounted) setState(() => selectedBottomIndex = 0);
-      },
     );
   }
 
@@ -664,62 +683,6 @@ class _HomePageState extends State<HomePage> {
               child: Icon(musicPlaying ? Icons.pause : Icons.music_note),
             )
           : null,
-        drawer: Drawer(
-          backgroundColor: const Color(0xFF11110F),
-          child: SafeArea(
-            child: ListView(padding: EdgeInsets.zero, children: [
-              Container(
-                padding: const EdgeInsets.all(22),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(colors: [Color(0xFF342513), Color(0xFF15110B)], begin: Alignment.topRight, end: Alignment.bottomLeft),
-                ),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Icon(Icons.local_florist_outlined, color: Color(0xFFF1C979), size: 38),
-                  const SizedBox(height: 8),
-                  Text((branding['name'] ?? 'یاد هرمز').toString(), style: const TextStyle(color: Color(0xFFF1C979), fontSize: 20, fontWeight: FontWeight.bold)),
-                  Text((branding['tagline'] ?? 'سامانه یادبود و تکریم درگذشتگان').toString(), style: const TextStyle(color: Colors.white70)),
-                ]),
-              ),
-              ListTile(leading: const Icon(Icons.home_outlined, color: gold), title: const Text('صفحه اصلی'), onTap: () => Navigator.pop(context)),
-              ListTile(leading: const Icon(Icons.search, color: gold), title: const Text('جستجوی متوفیان'), onTap: () { Navigator.pop(context); showSearchDialog(); }),
-              ...items('navigation').map((entry) => ListTile(
-                leading: const Icon(Icons.chevron_left, color: gold),
-                title: Text(entry['title']?.toString() ?? ''),
-                onTap: () {
-                  Navigator.pop(context);
-                  final label = entry['title']?.toString() ?? '';
-                  if (label.contains('ثبت') && (label.contains('متوفی') || label.contains('یادبود'))) {
-                    if (authToken == null) { showAccountDialog(); }
-                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => CreateMemorialPage(token: authToken!))); }
-                  } else if (label.contains('معرفی') && label.contains('چهره')) {
-                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => PersonSuggestionPage(token: authToken)));
-                  } else if (label.contains('ثبت اعلامیه') || label.contains('اعلامیه‌های من')) {
-                    if (authToken == null) { showAccountDialog(); }
-                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAnnouncementsPage(token: authToken!))); }
-                  } else if (label.contains('اعلامیه') || label.contains('مراسم')) {
-                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'announcements', title: label)));
-                  } else if (label.contains('تبلیغ')) {
-                    if (authToken == null) { showAccountDialog(); }
-                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAdsPage(token: authToken!))); }
-                  } else if (label.contains('صفحات من') || label.contains('صفحات ایجاد شده') || label.contains('صفحات ایجادشده')) {
-                    if (authToken == null) { showAccountDialog(); }
-                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken!))); }
-                  } else if (label.contains('پشتیبانی') || label.contains('تیکت')) {
-                    if (authToken == null) { showAccountDialog(); }
-                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportTicketsPage(token: authToken!))); }
-                  }
-                },
-              )),
-              const Divider(color: Color(0xFF4A3A22)),
-              ListTile(
-                leading: Icon(account == null ? Icons.login : Icons.account_circle_outlined, color: gold),
-                title: Text(account == null ? 'ورود و عضویت' : 'حساب کاربری'),
-                onTap: () { Navigator.pop(context); showAccountDialog(); },
-              ),
-            ]),
-          ),
-        ),
-        bottomNavigationBar: _bottomNavigation(),
         body: SafeArea(
           child: loading
               ? const Center(child: CircularProgressIndicator(color: gold))
@@ -931,8 +894,14 @@ class _ContentDetailPageState extends State<ContentDetailPage> {
           return ListView(padding: const EdgeInsets.all(16), children: [
             if (image.isNotEmpty) ClipRRect(
               borderRadius: BorderRadius.circular(16),
-              child: Image.network(image, width: double.infinity, height: 230, fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const SizedBox(height: 80, child: Center(child: Icon(Icons.broken_image_outlined)))),
+              child: Container(
+                width: double.infinity,
+                constraints: const BoxConstraints(maxHeight: 460),
+                color: const Color(0xFF1A1F2B),
+                padding: const EdgeInsets.all(8),
+                child: Image.network(image, width: double.infinity, fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const SizedBox(height: 80, child: Center(child: Icon(Icons.broken_image_outlined)))),
+              ),
             ),
             const SizedBox(height: 16),
             Text(data['title']?.toString() ?? '', style: const TextStyle(color: Color(0xFFF1C979), fontSize: 23, fontWeight: FontWeight.bold)),
@@ -958,17 +927,31 @@ class _MemorialAudioSectionState extends State<MemorialAudioSection> {
   final AudioPlayer player = AudioPlayer();
   String? selectedUrl;
   String? selectedCategory;
+  String? loadedUrl;
   bool playing = false;
   @override
   void dispose() { player.dispose(); super.dispose(); }
   Future<void> play(String url) async {
     if (url.isEmpty) return;
     try {
-      if (selectedUrl == url && playing) { await player.pause(); if (mounted) setState(() => playing = false); return; }
-      if (selectedUrl != url) { await player.stop(); await player.setSourceUrl(url); selectedUrl = url; }
-      await player.resume();
-      if (mounted) setState(() => playing = true);
-    } catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('پخش فایل صوتی انجام نشد.'))); }
+      if (selectedUrl == url && playing) {
+        await player.pause();
+        if (mounted) setState(() => playing = false);
+        return;
+      }
+      if (loadedUrl != url) {
+        await player.stop();
+        await player.play(UrlSource(url));
+        loadedUrl = url;
+      } else {
+        await player.resume();
+      }
+      if (mounted) setState(() { selectedUrl = url; playing = true; });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('پخش فایل صوتی انجام نشد: ${e.toString()}')),
+      );
+    }
   }
   @override
   Widget build(BuildContext context) {
@@ -1561,80 +1544,84 @@ class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
 }
 
 class MapPickerPage extends StatefulWidget {
-  const MapPickerPage({super.key, this.initialLatitude, this.initialLongitude});
+  const MapPickerPage({super.key, required this.baladKey, this.initialLatitude, this.initialLongitude});
+  final String baladKey;
   final double? initialLatitude;
   final double? initialLongitude;
   @override
   State<MapPickerPage> createState() => _MapPickerPageState();
 }
-
 class _MapPickerPageState extends State<MapPickerPage> {
   late LatLng selected;
+  MapLibreMapController? controller;
+  Circle? marker;
   static const LatLng defaultCenter = LatLng(31.2800, 49.6035);
-
   @override
   void initState() {
     super.initState();
     selected = widget.initialLatitude != null && widget.initialLongitude != null
-      ? LatLng(widget.initialLatitude!, widget.initialLongitude!)
-      : defaultCenter;
+        ? LatLng(widget.initialLatitude!, widget.initialLongitude!)
+        : defaultCenter;
   }
-
+  Future<void> updateMarker(LatLng point) async {
+    final map = controller;
+    if (map == null) return;
+    final options = CircleOptions(
+      geometry: point, circleRadius: 9, circleColor: '#B58A45',
+      circleStrokeColor: '#FFFFFF', circleStrokeWidth: 3,
+    );
+    try {
+      if (marker == null) {
+        marker = await map.addCircle(options);
+      } else {
+        await map.updateCircle(marker!, options);
+      }
+    } catch (_) {}
+  }
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: const Text('انتخاب موقعیت مزار')),
-      body: Stack(children: [
-        FlutterMap(
-          options: MapOptions(
-            initialCenter: selected,
-            initialZoom: 14,
-            onTap: (tapPosition, point) => setState(() => selected = point),
-          ),
-          children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'ir.yadhormoz.mobile',
-            ),
-            MarkerLayer(markers: [
-              Marker(
-                point: selected,
-                width: 52,
-                height: 52,
-                child: const Icon(Icons.location_on, color: Color(0xFFD8A94F), size: 46),
+      appBar: AppBar(title: const Text('انتخاب موقعیت مزار با نقشه بلد')),
+      body: widget.baladKey.trim().isEmpty
+          ? const Center(child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('کلید عمومی نقشه بلد در تنظیمات افزونه یادبود وارد نشده است. ابتدا کلید بلد را در سایت ذخیره کنید.', textAlign: TextAlign.center),
+            ))
+          : Stack(children: [
+              MapLibreMap(
+                styleString: 'https://tile-vector.services.balad.ir/styles/vector.json?api_key=${Uri.encodeQueryComponent(widget.baladKey.trim())}',
+                initialCameraPosition: CameraPosition(target: selected, zoom: widget.initialLatitude != null ? 18 : 12),
+                minMaxZoomPreference: const MinMaxZoomPreference(3, 20),
+                rotateGesturesEnabled: false,
+                onMapCreated: (mapController) => controller = mapController,
+                onStyleLoadedCallback: () => updateMarker(selected),
+                onMapClick: (point, coordinates) {
+                  setState(() => selected = coordinates);
+                  updateMarker(coordinates);
+                },
+              ),
+              Positioned(
+                top: 12, right: 12, left: 12,
+                child: Card(
+                  color: const Color(0xEE1A1F2B),
+                  child: const Padding(
+                    padding: EdgeInsets.all(10),
+                    child: Text('نقشه بلد را جابه‌جا کنید و برای انتخاب محل دقیق مزار، روی نقطه موردنظر بزنید.', style: TextStyle(height: 1.6)),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 12, right: 12, bottom: 18,
+                child: SafeArea(
+                  child: FilledButton.icon(
+                    onPressed: () => Navigator.pop(context, selected),
+                    icon: const Icon(Icons.check),
+                    label: const Text('تأیید موقعیت مزار'),
+                  ),
+                ),
               ),
             ]),
-          ],
-        ),
-        Positioned(
-          right: 12, left: 12, top: 12,
-          child: Card(
-            color: const Color(0xEE151410),
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Text('برای تعیین محل دقیق مزار، نقشه را لمس کنید یا نشانگر را با لمس نقطه موردنظر جابه‌جا کنید.'),
-            ),
-          ),
-        ),
-        Positioned(
-          left: 12, right: 12, bottom: 18,
-          child: SafeArea(
-            child: FilledButton.icon(
-              onPressed: () => Navigator.pop(context, selected),
-              icon: const Icon(Icons.check),
-              label: Text('تأیید موقعیت  ${selected.latitude.toStringAsFixed(6)} ، ${selected.longitude.toStringAsFixed(6)}'),
-            ),
-          ),
-        ),
-        const Positioned(
-          right: 8, bottom: 82,
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.all(Radius.circular(5))),
-            child: Padding(padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3), child: Text('© OpenStreetMap contributors', style: TextStyle(color: Colors.black87, fontSize: 10))),
-          ),
-        ),
-      ]),
     ),
   );
 }
@@ -1649,8 +1636,7 @@ class CreateMemorialPage extends StatefulWidget {
 class _CreateMemorialPageState extends State<CreateMemorialPage> {
   final name = TextEditingController();
   final prefix = TextEditingController();
-  final lat = TextEditingController();
-  final lng = TextEditingController();
+  LatLng? selectedLocation;
   final Map<String, TextEditingController> fields = {};
   XFile? portraitImage;
   XFile? gravestoneImage;
@@ -1678,8 +1664,9 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
       name.text = detail['title']?.toString() ?? '';
       prefix.text = detail['title_prefix']?.toString() ?? '';
       imagePackage = detail['image_package']?.toString() == 'paid' ? 'paid' : 'free';
-      lat.text = detail['burial_lat']?.toString() ?? '';
-      lng.text = detail['burial_lng']?.toString() ?? '';
+      final savedLat = double.tryParse(detail['burial_lat']?.toString() ?? '');
+      final savedLng = double.tryParse(detail['burial_lng']?.toString() ?? '');
+      if (savedLat != null && savedLng != null) selectedLocation = LatLng(savedLat, savedLng);
       if (detail['fields'] is Map) {
         (detail['fields'] as Map).forEach((key, value) {
           fields[key.toString()] = TextEditingController(text: value?.toString() ?? '');
@@ -1717,7 +1704,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
     if (name.text.trim().isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام متوفی الزامی است.'))); return; }
     setState(() => saving = true);
     try {
-      final body = {'full_name': name.text.trim(), 'title_prefix': prefix.text, 'payment_method': paymentMethod, 'image_package': imagePackage, 'burial_lat': lat.text.trim(), 'burial_lng': lng.text.trim(), 'custom_fields': fields.map((k,v) => MapEntry(k,v.text))};
+      final body = {'full_name': name.text.trim(), 'title_prefix': prefix.text, 'payment_method': paymentMethod, 'image_package': imagePackage, 'burial_lat': selectedLocation?.latitude.toStringAsFixed(7) ?? '', 'burial_lng': selectedLocation?.longitude.toStringAsFixed(7) ?? '', 'custom_fields': fields.map((k,v) => MapEntry(k,v.text))};
       final uri = Uri.parse(widget.memorialId == null
         ? 'https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials'
         : 'https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorials/${widget.memorialId}');
@@ -1766,7 +1753,7 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
     } finally { if (mounted) setState(() => saving = false); }
   }
   @override
-  void dispose() { name.dispose(); prefix.dispose(); lat.dispose(); lng.dispose(); for (final c in fields.values) { c.dispose(); } super.dispose(); }
+  void dispose() { name.dispose(); prefix.dispose(); for (final c in fields.values) { c.dispose(); } super.dispose(); }
   @override
   Widget build(BuildContext context) => Directionality(textDirection: TextDirection.rtl, child: Scaffold(
     appBar: AppBar(title: Text(widget.memorialId == null ? 'ثبت صفحه یادبود' : 'ویرایش صفحه یادبود')),
@@ -1843,22 +1830,17 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
         OutlinedButton.icon(
           onPressed: saving ? null : () async {
             final picked = await Navigator.of(context).push<LatLng>(MaterialPageRoute(builder: (_) => MapPickerPage(
-              initialLatitude: double.tryParse(lat.text),
-              initialLongitude: double.tryParse(lng.text),
+              baladKey: data['balad_public_key']?.toString() ?? '',
+              initialLatitude: selectedLocation?.latitude,
+              initialLongitude: selectedLocation?.longitude,
             )));
-            if (picked != null && mounted) {
-              setState(() {
-                lat.text = picked.latitude.toStringAsFixed(6);
-                lng.text = picked.longitude.toStringAsFixed(6);
-              });
-            }
+            if (picked != null && mounted) setState(() => selectedLocation = picked);
           },
           icon: const Icon(Icons.map_outlined),
-          label: const Text('انتخاب محل مزار روی نقشه'),
+          label: Text(selectedLocation == null ? 'انتخاب محل مزار روی نقشه بلد' : 'تغییر محل انتخاب‌شده روی نقشه بلد'),
         ),
-        TextField(controller:lat,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'عرض جغرافیایی',border:OutlineInputBorder())),
-        const SizedBox(height:8),
-        TextField(controller:lng,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'طول جغرافیایی',border:OutlineInputBorder())),
+        if (selectedLocation != null)
+          const Text('موقعیت مزار روی نقشه بلد انتخاب شده است.', style: TextStyle(color: Colors.white70)),
         const SizedBox(height:16),
         FilledButton.icon(onPressed:saving?null:save,icon:saving?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.save_outlined),label:Text(widget.memorialId != null ? 'ذخیره تغییرات' : (paid?'ثبت صفحه و ادامه پرداخت':'ثبت صفحه یادبود'))),
       ]);
