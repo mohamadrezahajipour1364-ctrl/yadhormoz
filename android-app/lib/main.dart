@@ -555,6 +555,9 @@ class _HomePageState extends State<HomePage> {
           await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'people', title: label)));
         } else if (label.contains('یادبود') || label.contains('متوفی')) {
           await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'memorials', title: label)));
+        } else if (label.contains('صفحات من') || label.contains('صفحات ایجاد شده') || label.contains('صفحات ایجادشده')) {
+          if (authToken == null) { await showAccountDialog(); }
+          else { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken!))); }
         } else if (label.contains('ثبت اعلامیه') || label.contains('اعلامیه‌های من')) {
           if (authToken == null) { await showAccountDialog(); }
           else { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAnnouncementsPage(token: authToken!))); }
@@ -695,6 +698,9 @@ class _HomePageState extends State<HomePage> {
                   } else if (label.contains('تبلیغ')) {
                     if (authToken == null) { showAccountDialog(); }
                     else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAdsPage(token: authToken!))); }
+                  } else if (label.contains('صفحات من') || label.contains('صفحات ایجاد شده') || label.contains('صفحات ایجادشده')) {
+                    if (authToken == null) { showAccountDialog(); }
+                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken!))); }
                   } else if (label.contains('پشتیبانی') || label.contains('تیکت')) {
                     if (authToken == null) { showAccountDialog(); }
                     else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportTicketsPage(token: authToken!))); }
