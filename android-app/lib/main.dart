@@ -672,6 +672,10 @@ class _HomePageState extends State<HomePage> {
                     Navigator.of(context).push(MaterialPageRoute(builder: (_) => ContentDetailPage(id: objectId)));
                   } else if ((objectType == 'vcm_memorial' || objectType == 'vcmmp_person') && objectId > 0) {
                     Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialDetailPage(id: objectId, token: authToken)));
+                  } else if (objectType == 'vcm_memorial' && objectId == 0) {
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'memorials', title: entry['title']?.toString() ?? 'صفحات یادبود')));
+                  } else if (objectType == 'vcmmp_person' && objectId == 0) {
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'people', title: entry['title']?.toString() ?? 'چهره‌های ماندگار')));
                   } else {
                     openUrl(entry['url']?.toString() ?? '');
                   }
