@@ -159,7 +159,6 @@ class _HomePageState extends State<HomePage> {
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAdsPage(token: authToken ?? ''))); }, child: const Text('تبلیغات من')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberPeoplePage(token: authToken ?? ''))); }, child: const Text('معرفی‌های چهره من')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAnnouncementsPage(token: authToken ?? ''))); }, child: const Text('اعلامیه‌های من')),
-          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => FamilyRelationsPage(token: authToken ?? ''))); }, child: const Text('نسبت‌های خانوادگی')),
           TextButton(onPressed: () { Navigator.pop(ctx); logout(); }, child: const Text('خروج از حساب')),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
         ],
@@ -710,9 +709,6 @@ class _HomePageState extends State<HomePage> {
                   } else if (label.contains('پشتیبانی') || label.contains('تیکت')) {
                     if (authToken == null) { showAccountDialog(); }
                     else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportTicketsPage(token: authToken!))); }
-                  } else if (label.contains('نسبت خانوادگی')) {
-                    if (authToken == null) { showAccountDialog(); }
-                    else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => FamilyRelationsPage(token: authToken!))); }
                 },
               )),
               const Divider(color: Color(0xFF4A3A22)),
