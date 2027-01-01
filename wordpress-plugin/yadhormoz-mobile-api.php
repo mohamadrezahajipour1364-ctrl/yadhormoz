@@ -137,7 +137,7 @@ final class YadHormoz_Mobile_API {
 			'user_pass' => $password,
 			'user_email' => $email,
 			'display_name' => $name,
-			'role' => $role,
+			'role' => 'vcm_member',
 		) );
 		if ( is_wp_error( $user_id ) ) {
 			return new WP_Error( 'registration_failed', 'ثبت‌نام انجام نشد. دوباره تلاش کنید.', array( 'status' => 500 ) );
