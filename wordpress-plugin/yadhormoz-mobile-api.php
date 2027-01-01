@@ -329,6 +329,8 @@ final class YadHormoz_Mobile_API {
 				'url' => 'publish' === $post->post_status ? get_permalink( $post ) : '',
 				'image' => $image ? $image : '',
 				'status' => $post->post_status,
+				'payment_status' => (string) get_post_meta( $post->ID, '_vcmmp_payment_status', true ),
+				'fee_amount' => absint( get_post_meta( $post->ID, '_vcmmp_fee_amount', true ) ),
 				'date' => get_post_time( DATE_W3C, true, $post ),
 			);
 		}
