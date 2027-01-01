@@ -520,6 +520,7 @@ final class YadHormoz_Mobile_API {
 			'online_payment_enabled' => ! empty( $settings['payment_online_enabled'] ) && class_exists( 'WooCommerce' ),
 			'payment_card' => (string) ( $settings['payment_card'] ?? '' ),
 			'payment_owner' => (string) ( $settings['payment_owner'] ?? '' ),
+			'balad_public_key' => sanitize_text_field( $settings['balad_public_key'] ?? '' ),
 			'memorial_titles' => array_values( array_map( 'sanitize_text_field', (array) $settings['memorial_titles'] ) ),
 			'fields' => $fields,
 		) );
