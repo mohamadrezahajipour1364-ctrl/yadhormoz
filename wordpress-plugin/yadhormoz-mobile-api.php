@@ -666,6 +666,7 @@ final class YadHormoz_Mobile_API {
 	}
 
 	private static function reciprocal_family_options( $relationship ) {
+		$relationship = trim( preg_replace( '/\\s+/u', ' ', (string) $relationship ) );
 		$map = array(
 			'همسر' => array( 'همسر' ),
 			'پدر' => array( 'فرزند' ),
