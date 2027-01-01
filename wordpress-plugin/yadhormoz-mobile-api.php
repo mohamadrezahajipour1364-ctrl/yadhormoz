@@ -2101,6 +2101,16 @@ final class YadHormoz_Mobile_API {
 		}
 		return rest_ensure_response( array(
 			'ok' => true, 'id' => $id, 'title' => get_the_title( $post ),
+			'appearance' => array(
+				'brand' => sanitize_text_field( $memorial_settings['brand'] ?? 'یادبود جاودانه' ),
+				'subtitle' => sanitize_text_field( $memorial_settings['subtitle'] ?? 'یاد و خاطره عزیزانمان همیشه زنده است' ),
+				'accent' => sanitize_hex_color( $memorial_settings['accent'] ?? '#b58a45' ) ?: '#b58a45',
+				'background' => sanitize_hex_color( $memorial_settings['background'] ?? '#10131b' ) ?: '#10131b',
+				'surface' => sanitize_hex_color( $memorial_settings['surface'] ?? '#1a1f2b' ) ?: '#1a1f2b',
+				'text' => sanitize_hex_color( $memorial_settings['text'] ?? '#f5f1e8' ) ?: '#f5f1e8',
+				'cover_color' => sanitize_hex_color( $memorial_settings['cover_color'] ?? '#111827' ) ?: '#111827',
+				'cover_image' => esc_url_raw( $memorial_settings['cover_image'] ?? '' ),
+			),
 			'url' => get_permalink( $post ), 'portrait' => $portrait ? $portrait : '',
 			'gravestone' => $stone ? $stone : '', 'fields' => $custom,
 			'field_labels' => $field_labels,
