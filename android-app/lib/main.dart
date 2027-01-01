@@ -814,6 +814,30 @@ class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
     }
     return data['items'] is List ? (data['items'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : [];
   }
+  Future<void> openTransfer(Map<String, dynamic> item) async {
+    try {
+      final response = await http.get(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/memorial-form'),
+        headers: {'Authorization': 'Bearer ${widget.token}'},
+      );
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
+        throw Exception(data is Map ? data['message'] ?? 'اطلاعات پرداخت دریافت نشد.' : 'اطلاعات پرداخت دریافت نشد.');
+      }
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialTransferPage(
+        token: widget.token,
+        memorialId: int.parse(item['id'].toString()),
+        amount: item['fee_amount']?.toString() ?? '0',
+        card: data['payment_card']?.toString() ?? '',
+        owner: data['payment_owner']?.toString() ?? '',
+      )));
+      if (mounted) setState(() { request = load(); });
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
@@ -836,18 +860,24 @@ class _MemberMemorialsPageState extends State<MemberMemorialsPage> {
                 leading: const Icon(Icons.favorite_outline, color: Color(0xFFC9953F)),
                 title: Text(item['title']?.toString() ?? ''),
                 subtitle: Text(status),
-                trailing: payment == 'unpaid' || payment == 'review'
+                trailing: payment == 'review'
                     ? const Icon(Icons.hourglass_top, color: Colors.orangeAccent)
-                    : IconButton(
-                        tooltip: 'ویرایش صفحه',
-                        icon: const Icon(Icons.edit_outlined, color: Color(0xFFC9953F)),
-                        onPressed: () async {
-                          await Navigator.of(context).push(MaterialPageRoute(
-                            builder: (_) => CreateMemorialPage(token: widget.token, memorialId: int.tryParse(item['id'].toString())),
-                          ));
-                          if (mounted) setState(() { request = load(); });
-                        },
-                      ),
+                    : payment == 'unpaid' || payment == 'rejected'
+                        ? IconButton(
+                            tooltip: 'ثبت یا ارسال مجدد اطلاعات پرداخت',
+                            icon: const Icon(Icons.payments_outlined, color: Color(0xFFF1C979)),
+                            onPressed: () => openTransfer(item),
+                          )
+                        : IconButton(
+                            tooltip: 'ویرایش صفحه',
+                            icon: const Icon(Icons.edit_outlined, color: Color(0xFFC9953F)),
+                            onPressed: () async {
+                              await Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) => CreateMemorialPage(token: widget.token, memorialId: int.tryParse(item['id'].toString())),
+                              ));
+                              if (mounted) setState(() { request = load(); });
+                            },
+                          ),
                 onTap: item['status'] == 'publish' ? () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => MemorialDetailPage(id: int.tryParse(item['id'].toString()) ?? 0),
                 )) : null,
