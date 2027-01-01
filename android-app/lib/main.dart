@@ -1022,11 +1022,15 @@ class _SupportTicketsPageState extends State<SupportTicketsPage> {
   bool loading = true;
   String error = '';
   List<Map<String,dynamic>> items = [];
+  Map<String,dynamic> ticketForm = {};
   @override
   void initState() { super.initState(); load(); }
   Future<void> load() async {
     setState(() { loading=true; error=''; });
     try {
+      final formResponse=await http.get(Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/ticket-form'),headers:{'Authorization':'Bearer ${widget.token}'});
+      final formData=jsonDecode(utf8.decode(formResponse.bodyBytes));
+      if(formResponse.statusCode==200 && formData is Map && formData['ok']==true) ticketForm=Map<String,dynamic>.from(formData);
       final r=await http.get(Uri.parse(base),headers:{'Authorization':'Bearer ${widget.token}'}).timeout(const Duration(seconds:20));
       final d=jsonDecode(utf8.decode(r.bodyBytes));
       if(r.statusCode!=200 || d is! Map || d['ok']!=true) throw Exception(d is Map ? d['message']??'خطا در دریافت تیکت‌ها' : 'خطا');
@@ -1036,17 +1040,26 @@ class _SupportTicketsPageState extends State<SupportTicketsPage> {
   }
   Future<void> create() async {
     final subject=TextEditingController(), message=TextEditingController();
-    final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:const Text('ثبت تیکت پشتیبانی'),
-      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-        TextField(controller:subject,decoration:const InputDecoration(labelText:'موضوع')),
-        TextField(controller:message,minLines:4,maxLines:7,decoration:const InputDecoration(labelText:'شرح درخواست')),
-      ])),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ثبت'))],
-    ));
+    final custom=(ticketForm['fields'] as List? ?? []).whereType<Map>().map((f)=>MapEntry(f['id'].toString(),TextEditingController())).toList();
+    final departments=(ticketForm['departments'] as List? ?? []).whereType<Map>().toList();
+    String department=departments.isNotEmpty?departments.first['id'].toString():'support';
+    String priority='normal';
+    final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(
+      builder:(ctx,refresh)=>AlertDialog(
+        title:const Text('ثبت تیکت پشتیبانی'),
+        content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+          TextField(controller:subject,decoration:const InputDecoration(labelText:'موضوع')),
+          if(departments.isNotEmpty) DropdownButtonFormField<String>(value:department,decoration:const InputDecoration(labelText:'دپارتمان'),items:departments.map((d)=>DropdownMenuItem(value:d['id'].toString(),child:Text(d['name'].toString()))).toList(),onChanged:(v)=>refresh(()=>department=v??department)),
+          DropdownButtonFormField<String>(value:priority,decoration:const InputDecoration(labelText:'اولویت'),items:const [DropdownMenuItem(value:'low',child:Text('کم')),DropdownMenuItem(value:'normal',child:Text('عادی')),DropdownMenuItem(value:'high',child:Text('زیاد')),DropdownMenuItem(value:'urgent',child:Text('فوری'))],onChanged:(v)=>refresh(()=>priority=v??priority)),
+          ...custom.map((entry){final field=(ticketForm['fields'] as List).firstWhere((f)=>f['id'].toString()==entry.key);return TextField(controller:entry.value,decoration:InputDecoration(labelText:'${field['label']}${field['required']==true?' *':''}'));}),
+          TextField(controller:message,minLines:4,maxLines:7,decoration:const InputDecoration(labelText:'شرح درخواست')),
+        ])),
+        actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('انصراف')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('ثبت'))],
+      )));
     if(ok!=true || subject.text.trim().isEmpty || message.text.trim().isEmpty) return;
+    final customValues=<String,String>{for(final entry in custom) entry.key:entry.value.text.trim()};
     try {
-      final r=await http.post(Uri.parse(base),headers:{'Authorization':'Bearer ${widget.token}','Content-Type':'application/json'},body:jsonEncode({'subject':subject.text.trim(),'message':message.text.trim(),'department':'support','priority':'normal'}));
+      final r=await http.post(Uri.parse(base),headers:{'Authorization':'Bearer ${widget.token}','Content-Type':'application/json'},body:jsonEncode({'subject':subject.text.trim(),'message':message.text.trim(),'department':department,'priority':priority,'custom_fields':customValues}));
       final d=jsonDecode(utf8.decode(r.bodyBytes));
       if(r.statusCode>=300 || d is! Map || d['ok']!=true) throw Exception(d is Map?d['message']??'ثبت نشد':'ثبت نشد');
       await load();
