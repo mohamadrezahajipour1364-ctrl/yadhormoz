@@ -1350,6 +1350,24 @@ final class YadHormoz_Mobile_API {
 		return rest_ensure_response( array( 'ok' => true, 'user' => self::member_payload( get_user_by( 'id', $user->ID ) ), 'message' => 'اطلاعات حساب ذخیره شد.' ) );
 	}
 
+	private static function live_stats_data() {
+		global $wpdb;
+		$users = (int) ( count_users()['total_users'] ?? 0 );
+		$count = wp_count_posts( 'vcm_memorial' );
+		$memorials = $count && isset( $count->publish ) ? (int) $count->publish : 0;
+		$visitors = 0;
+		$online = 0;
+		$table = $wpdb->prefix . 'vcm_live_stats';
+		$exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
+		if ( $exists === $table ) {
+			$today = current_time( 'Y-m-d' );
+			$visitors = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE visit_date = %s", $today ) );
+			$online_since = gmdate( 'Y-m-d H:i:s', time() - 5 * MINUTE_IN_SECONDS );
+			$online = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(DISTINCT visitor_hash) FROM {$table} WHERE last_seen >= %s", $online_since ) );
+		}
+		return array( 'enabled' => class_exists( 'VCM_Live_Stats' ), 'users' => $users, 'memorials' => $memorials, 'visitors' => $visitors, 'online' => $online );
+	}
+
 	/** Read public homepage content and the same display settings used by the theme. */
 	public static function home( WP_REST_Request $request ) {
 		$per_page = min( 24, max( 1, (int) $request->get_param( 'per_page' ) ) );
@@ -1430,6 +1448,7 @@ final class YadHormoz_Mobile_API {
 			array(
 				'ok'       => true,
 				'settings' => $settings,
+				'stats' => self::live_stats_data(),
 				'branding' => array(
 					'name' => self::theme_value( 'yg_brand', get_bloginfo( 'name' ) ),
 					'tagline' => self::theme_value( 'yg_tagline', get_bloginfo( 'description' ) ),
