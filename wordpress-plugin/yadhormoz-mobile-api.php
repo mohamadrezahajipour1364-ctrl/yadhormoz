@@ -821,6 +821,10 @@ final class YadHormoz_Mobile_API {
 			if ( (int) ( $file['size'] ?? 0 ) > 5 * MB_IN_BYTES || ! empty( $file['error'] ) ) {
 				return new WP_Error( 'ad_image_invalid', 'تصویر تبلیغ نامعتبر یا بزرگ‌تر از ۵ مگابایت است.', array( 'status' => 413 ) );
 			}
+			$filetype = wp_check_filetype_and_ext( $file['tmp_name'], $file['name'], array( 'jpg|jpeg|jpe' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp' ) );
+			if ( empty( $filetype['type'] ) || ! in_array( $filetype['type'], array( 'image/jpeg', 'image/png', 'image/webp' ), true ) ) {
+				return new WP_Error( 'ad_image_format', 'فقط فرمت‌های JPG، PNG و WebP مجاز هستند.', array( 'status' => 400 ) );
+			}
 			$_FILES['image_file'] = $file;
 			require_once ABSPATH . 'wp-admin/includes/file.php';
 			require_once ABSPATH . 'wp-admin/includes/media.php';
