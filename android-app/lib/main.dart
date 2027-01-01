@@ -412,7 +412,7 @@ class _HomePageState extends State<HomePage> {
       title: Text(item['title']?.toString() ?? ''),
       subtitle: Text(kind),
       trailing: const Icon(Icons.open_in_new, color: gold),
-      onTap: () => openUrl(item['url']?.toString() ?? ''),
+      onTap: () => openItem(item),
     ),
   );
 
