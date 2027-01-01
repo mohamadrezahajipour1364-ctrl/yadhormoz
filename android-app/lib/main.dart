@@ -659,7 +659,18 @@ class _HomePageState extends State<HomePage> {
               ...items('navigation').map((entry) => ListTile(
                 leading: const Icon(Icons.chevron_left, color: gold),
                 title: Text(entry['title']?.toString() ?? ''),
-                onTap: () { Navigator.pop(context); openUrl(entry['url']?.toString() ?? ''); },
+                onTap: () {
+                  Navigator.pop(context);
+                  final objectType = entry['object']?.toString() ?? '';
+                  final objectId = int.tryParse(entry['object_id']?.toString() ?? '') ?? 0;
+                  if ((objectType == 'page' || objectType == 'post') && objectId > 0) {
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ContentDetailPage(id: objectId)));
+                  } else if ((objectType == 'vcm_memorial' || objectType == 'vcmmp_person') && objectId > 0) {
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemorialDetailPage(id: objectId, token: authToken)));
+                  } else {
+                    openUrl(entry['url']?.toString() ?? '');
+                  }
+                },
               )),
               const Divider(color: Color(0xFF4A3A22)),
               ListTile(
