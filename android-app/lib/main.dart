@@ -459,7 +459,7 @@ class _HomePageState extends State<HomePage> {
           }
         } else if (label.contains('ورود') || label.contains('پنل') || label.contains('حساب')) {
           await showAccountDialog();
-        } else if (label.contains('خانه') || url.endsWith('/')) {
+        } else if (label.contains('خانه') || url == siteUrl || url == '$siteUrl/') {
           await loadHome();
         } else {
           await openUrl(url);
