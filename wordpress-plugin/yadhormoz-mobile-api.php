@@ -137,12 +137,6 @@ final class YadHormoz_Mobile_API {
 			)
 		);
 
-			array(
-				'methods' => WP_REST_Server::READABLE,
-				'callback' => array( __CLASS__, 'member_memorials' ),
-				'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
-			)
-		);
 
 		register_rest_route(
 			self::REST_NAMESPACE,
