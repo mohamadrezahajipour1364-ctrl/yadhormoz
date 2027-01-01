@@ -709,6 +709,7 @@ class _HomePageState extends State<HomePage> {
                   } else if (label.contains('پشتیبانی') || label.contains('تیکت')) {
                     if (authToken == null) { showAccountDialog(); }
                     else { Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportTicketsPage(token: authToken!))); }
+                  }
                 },
               )),
               const Divider(color: Color(0xFF4A3A22)),
