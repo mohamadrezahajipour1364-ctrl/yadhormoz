@@ -65,6 +65,9 @@ jobs:
             echo "Android project already exists; preserving pubspec.yaml and native configuration."
           fi
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Set Android compile SDK to API 36
         run: |
           python - <<'PY'
