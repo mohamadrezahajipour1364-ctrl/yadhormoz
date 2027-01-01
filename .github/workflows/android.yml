@@ -53,7 +53,12 @@ jobs:
           cache: true
 
       - name: Generate Android project files
-        run: flutter create . --platforms=android --org ir.yadhormoz --project-name yadhormoz_mobile
+        run: |
+          if [ ! -f android/app/src/main/AndroidManifest.xml ]; then
+            flutter create . --platforms=android --org ir.yadhormoz --project-name yadhormoz_mobile
+          else
+            echo "Android project already exists; preserving pubspec.yaml and native configuration."
+          fi
 
       - name: Restore project dependencies after Flutter project generation
         run: |
