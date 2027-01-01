@@ -1413,6 +1413,10 @@ final class YadHormoz_Mobile_API {
 			return array();
 		}
 		$image = get_the_post_thumbnail_url( $post, 'medium_large' );
+		if ( ! $image && in_array( $post->post_type, array( 'vcm_memorial', 'vcmmp_person' ), true ) ) {
+			$default_image_id = absint( self::theme_value( 'yg_memorial_default_image', 0 ) );
+			if ( $default_image_id ) { $image = wp_get_attachment_image_url( $default_image_id, 'medium_large' ); }
+		}
 		$ceremony_label = sanitize_text_field( (string) get_post_meta( $post->ID, '_vcmca_ceremony_label', true ) );
 		if ( '' === $ceremony_label ) {
 			$ceremony_type = (string) get_post_meta( $post->ID, '_vcmca_ceremony_type', true );
