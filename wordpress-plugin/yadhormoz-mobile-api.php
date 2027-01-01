@@ -2165,6 +2165,26 @@ final class YadHormoz_Mobile_API {
 				'reply' => sanitize_textarea_field( (string) get_post_meta( $note->ID, '_vcmmp_owner_reply', true ) ),
 			);
 		}
+		global $wpdb;
+		$family_relations = array();
+		$family_table = $wpdb->prefix . 'vcm_family_relations';
+		$family_table_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $family_table ) ) );
+		if ( $family_table_exists === $family_table ) {
+			$family_rows = $wpdb->get_results( $wpdb->prepare(
+				"SELECT r.related_memorial_id, r.relationship, r.is_auto, p.post_title FROM {$family_table} r INNER JOIN {$wpdb->posts} p ON p.ID = r.related_memorial_id WHERE r.memorial_id = %d AND p.post_type = 'vcm_memorial' AND p.post_status = 'publish' ORDER BY p.post_title ASC",
+				$id
+			) );
+			foreach ( $family_rows as $family_row ) {
+				$related_id = (int) $family_row->related_memorial_id;
+				$family_relations[] = array(
+					'id' => $related_id,
+					'title' => sanitize_text_field( $family_row->post_title ),
+					'relationship' => sanitize_text_field( $family_row->relationship ),
+					'is_auto' => ! empty( $family_row->is_auto ),
+					'image' => get_the_post_thumbnail_url( $related_id, 'thumbnail' ) ?: '',
+				);
+			}
+		}
 		return rest_ensure_response( array(
 			'ok' => true, 'id' => $id, 'title' => get_the_title( $post ),
 			'url' => get_permalink( $post ), 'portrait' => $portrait ? $portrait : '',
@@ -2178,6 +2198,7 @@ final class YadHormoz_Mobile_API {
 			'burial_lng' => (string) get_post_meta( $id, '_vcmmp_burial_lng', true ),
 			'fatiha_count' => absint( get_post_meta( $id, '_vcmmp_fatiha_count', true ) ),
 			'notes' => $notes,
+			'family_relations' => $family_relations,
 		) );
 	}
 
