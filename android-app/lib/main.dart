@@ -144,6 +144,7 @@ class _HomePageState extends State<HomePage> {
           Text(account?['phone']?.toString() ?? ''),
         ]),
         actions: [
+          TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberProfilePage(token: authToken ?? '', initial: Map<String, dynamic>.from(account ?? {}), onSaved: (user) { if (mounted) setState(() => account = user); }))); }, child: const Text('ویرایش اطلاعات حساب')),
           TextButton(onPressed: () { Navigator.pop(ctx); Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken ?? ''))); }, child: const Text('صفحات یادبود من')),
           TextButton(onPressed: () { Navigator.pop(ctx); logout(); }, child: const Text('خروج از حساب')),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بستن')),
@@ -755,6 +756,80 @@ class _CreateMemorialPageState extends State<CreateMemorialPage> {
       ]);
     }),
   ));
+}
+
+
+class MemberProfilePage extends StatefulWidget {
+  const MemberProfilePage({super.key, required this.token, required this.initial, required this.onSaved});
+  final String token;
+  final Map<String, dynamic> initial;
+  final ValueChanged<Map<String, dynamic>> onSaved;
+  @override
+  State<MemberProfilePage> createState() => _MemberProfilePageState();
+}
+
+class _MemberProfilePageState extends State<MemberProfilePage> {
+  late final TextEditingController name;
+  late final TextEditingController email;
+  late final TextEditingController phone;
+  bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    name = TextEditingController(text: widget.initial['name']?.toString() ?? '');
+    email = TextEditingController(text: widget.initial['email']?.toString() ?? '');
+    phone = TextEditingController(text: widget.initial['phone']?.toString() ?? '');
+  }
+
+  Future<void> save() async {
+    if (name.text.trim().isEmpty || email.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('نام و ایمیل الزامی است.')));
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      final response = await http.post(
+        Uri.parse('https://yadhormoz.ir/wp-json/yadhormoz-mobile/v1/member/profile'),
+        headers: {'Authorization': 'Bearer ${widget.token}', 'Content-Type': 'application/json; charset=utf-8'},
+        body: jsonEncode({'display_name': name.text.trim(), 'email': email.text.trim(), 'phone': phone.text.trim()}),
+      ).timeout(const Duration(seconds: 20));
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode != 200 || data is! Map || data['ok'] != true || data['user'] is! Map) {
+        throw Exception(data is Map ? (data['message'] ?? 'ذخیره اطلاعات انجام نشد.') : 'ذخیره اطلاعات انجام نشد.');
+      }
+      final user = Map<String, dynamic>.from(data['user']);
+      widget.onSaved(user);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(data['message']?.toString() ?? 'ذخیره شد.')));
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  void dispose() { name.dispose(); email.dispose(); phone.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('ویرایش اطلاعات حساب')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        TextField(controller: name, decoration: const InputDecoration(labelText: 'نام و نام خانوادگی', border: OutlineInputBorder())),
+        const SizedBox(height: 12),
+        TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'ایمیل', border: OutlineInputBorder())),
+        const SizedBox(height: 12),
+        TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره موبایل', border: OutlineInputBorder())),
+        const SizedBox(height: 18),
+        FilledButton(onPressed: saving ? null : save, child: saving ? const CircularProgressIndicator() : const Text('ذخیره تغییرات')),
+      ]),
+    ),
+  );
 }
 
 class MemorialTransferPage extends StatefulWidget {
