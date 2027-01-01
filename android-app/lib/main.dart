@@ -546,60 +546,46 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _bottomNavigation() {
-    final config = mapValue('mobile_menu');
-    if (config['enabled'] == false) return const SizedBox.shrink();
-    final menu = config['items'] is List
-      ? (config['items'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).take(5).toList()
-      : <Map<String, dynamic>>[];
-    if (menu.isEmpty) return const SizedBox.shrink();
-    final index = selectedBottomIndex < menu.length ? selectedBottomIndex : 0;
+    const destinations = <NavigationDestination>[
+      NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'خانه'),
+      NavigationDestination(icon: Icon(Icons.search), selectedIcon: Icon(Icons.search), label: 'جستجو'),
+      NavigationDestination(icon: Icon(Icons.local_florist_outlined), selectedIcon: Icon(Icons.local_florist), label: 'یادبودها'),
+      NavigationDestination(icon: Icon(Icons.campaign_outlined), selectedIcon: Icon(Icons.campaign), label: 'اعلامیه‌ها'),
+      NavigationDestination(icon: Icon(Icons.account_circle_outlined), selectedIcon: Icon(Icons.account_circle), label: 'حساب'),
+    ];
+    final index = selectedBottomIndex.clamp(0, destinations.length - 1);
     return NavigationBar(
       height: 68,
       backgroundColor: const Color(0xFF11110F),
       indicatorColor: const Color(0xFF3A2A16),
       selectedIndex: index,
+      destinations: destinations,
       onDestinationSelected: (next) async {
+        if (!mounted) return;
         setState(() => selectedBottomIndex = next);
-        final item = menu[next];
-        final label = item['label']?.toString() ?? '';
-        final url = item['url']?.toString() ?? '';
-        if (label.contains('جستجو') || url.contains('#search')) {
-          await showSearchDialog();
-        } else if (label.contains('ثبت') && (label.contains('متوفی') || label.contains('یادبود') || url.contains('sabt-motevafi'))) {
-          if (authToken == null) {
+        switch (next) {
+          case 0:
+            await loadHome();
+            break;
+          case 1:
+            await showSearchDialog();
+            break;
+          case 2:
+            await Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => ArchivePage(section: 'memorials', title: 'یادبودها'),
+            ));
+            break;
+          case 3:
+            await Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => ArchivePage(section: 'announcements', title: 'اعلامیه‌ها'),
+            ));
+            break;
+          case 4:
             await showAccountDialog();
-          } else {
-            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CreateMemorialPage(token: authToken!)));
-          }
-        } else if (label.contains('چهره')) {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'people', title: label)));
-        } else if (label.contains('یادبود') || label.contains('متوفی')) {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'memorials', title: label)));
-        } else if (label.contains('صفحات من') || label.contains('صفحات ایجاد شده') || label.contains('صفحات ایجادشده')) {
-          if (authToken == null) { await showAccountDialog(); }
-          else { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberMemorialsPage(token: authToken!))); }
-        } else if (label.contains('ثبت اعلامیه') || label.contains('اعلامیه‌های من')) {
-          if (authToken == null) { await showAccountDialog(); }
-          else { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MemberAnnouncementsPage(token: authToken!))); }
-        } else if (label.contains('اعلامیه') || label.contains('مراسم')) {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'announcements', title: label)));
-        } else if (label.contains('تبلیغ')) {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'advertisements', title: label)));
-        } else if (label.contains('مقاله') || label.contains('مطالب')) {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ArchivePage(section: 'articles', title: label)));
-        } else if (label.contains('ورود') || label.contains('پنل') || label.contains('حساب')) {
-          await showAccountDialog();
-        } else if (label.contains('خانه') || url == siteUrl || url == '$siteUrl/') {
-          await loadHome();
-        } else {
-          await openUrl(url);
+            break;
         }
+        if (mounted) setState(() => selectedBottomIndex = 0);
       },
-      destinations: menu.map((item) => NavigationDestination(
-        icon: Text(item['icon']?.toString() ?? '•', style: const TextStyle(fontSize: 20)),
-        selectedIcon: Text(item['icon']?.toString() ?? '•', style: const TextStyle(fontSize: 22, color: Color(0xFFF1C979))),
-        label: item['label']?.toString() ?? '',
-      )).toList(),
     );
   }
 
