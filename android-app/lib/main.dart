@@ -108,7 +108,9 @@ class _HomePageState extends State<HomePage> {
         account = data['user'] is Map ? Map<String, dynamic>.from(data['user']) : null;
       });
       if (authToken != null) await secureStorage.write(key: 'yhm_mobile_token', value: authToken);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
