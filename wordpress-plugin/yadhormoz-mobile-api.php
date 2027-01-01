@@ -118,8 +118,20 @@ final class YadHormoz_Mobile_API {
 			self::REST_NAMESPACE,
 			'/member/memorials/(?P<id>\\d+)',
 			array(
-				'methods' => 'PUT',
-				'callback' => array( __CLASS__, 'save_member_memorial' ),
+				array(
+					'methods' => 'PUT',
+					'callback' => array( __CLASS__, 'save_member_memorial' ),
+					'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
+					'args' => array( 'id' => array( 'sanitize_callback' => 'absint' ) ),
+				),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
+			'/member/memorials/(?P<id>\\d+)/transfer',
+			array(
+				'methods' => WP_REST_Server::CREATABLE,
+				'callback' => array( __CLASS__, 'submit_member_transfer' ),
 				'permission_callback' => array( __CLASS__, 'require_mobile_token' ),
 				'args' => array( 'id' => array( 'sanitize_callback' => 'absint' ) ),
 			)
@@ -291,6 +303,8 @@ final class YadHormoz_Mobile_API {
 			'ok' => true,
 			'fee_mode' => ( 'paid' === ( $settings['fee_mode'] ?? 'free' ) ) ? 'paid' : 'free',
 			'fee_amount' => absint( $settings['fee_amount'] ?? 0 ),
+			'payment_card' => (string) ( $settings['payment_card'] ?? '' ),
+			'payment_owner' => (string) ( $settings['payment_owner'] ?? '' ),
 			'memorial_titles' => array_values( array_map( 'sanitize_text_field', (array) $settings['memorial_titles'] ) ),
 			'fields' => $fields,
 		) );
@@ -331,8 +345,10 @@ final class YadHormoz_Mobile_API {
 			return new WP_Error( 'memorial_plugin_unavailable', 'افزونه ساخت صفحات یادبود فعال نیست.', array( 'status' => 503 ) );
 		}
 		$settings = wp_parse_args( get_option( 'vcmmp_settings', array() ), array( 'fee_mode' => 'free', 'fields' => array() ) );
-		if ( 'free' !== ( $settings['fee_mode'] ?? 'free' ) ) {
-			return new WP_Error( 'payment_flow_required', 'ثبت صفحه در حال حاضر نیازمند پرداخت است؛ این مرحله باید از مسیر پرداخت افزونه تکمیل شود.', array( 'status' => 402 ) );
+		$paid_mode = 'paid' === ( $settings['fee_mode'] ?? 'free' );
+		$payment_method = sanitize_key( (string) $request->get_param( 'payment_method' ) );
+		if ( $paid_mode && ( 'card' !== $payment_method || empty( $settings['payment_card_enabled'] ) || empty( $settings['payment_card'] ) ) ) {
+			return new WP_Error( 'payment_flow_required', 'ثبت صفحه نیازمند کارت‌به‌کارت فعال است؛ روش پرداخت در تنظیمات سایت موجود نیست.', array( 'status' => 402 ) );
 		}
 		$id = absint( $request->get_param( 'id' ) );
 		if ( $id ) {
@@ -373,7 +389,7 @@ final class YadHormoz_Mobile_API {
 		$data = array(
 			'post_type' => 'vcm_memorial',
 			'post_title' => $name,
-			'post_status' => $id ? get_post_status( $id ) : 'publish',
+			'post_status' => $id ? get_post_status( $id ) : ( $paid_mode ? 'draft' : 'publish' ),
 			'post_author' => $user_id,
 		);
 		if ( $id ) { $data['ID'] = $id; }
@@ -386,6 +402,11 @@ final class YadHormoz_Mobile_API {
 		if ( ! $id ) {
 			update_post_meta( $saved, '_vcmmp_condolence_seen', 0 );
 			update_post_meta( $saved, '_vcmmp_image_package', 'free' );
+			if ( $paid_mode ) {
+				update_post_meta( $saved, '_vcmmp_payment_status', 'unpaid' );
+				update_post_meta( $saved, '_vcmmp_fee_amount', absint( $settings['fee_amount'] ?? 0 ) );
+				update_post_meta( $saved, '_vcmmp_payment_method', 'card' );
+			}
 		}
 		update_post_meta( $saved, '_vcmmp_title_prefix', $prefix );
 		foreach ( $allowed_fields as $key => $field ) {
@@ -395,7 +416,7 @@ final class YadHormoz_Mobile_API {
 		$lng = (string) $request->get_param( 'burial_lng' );
 		if ( '' !== $lat && is_numeric( $lat ) && abs( (float) $lat ) <= 90 ) { update_post_meta( $saved, '_vcmmp_burial_lat', (string) (float) $lat ); }
 		if ( '' !== $lng && is_numeric( $lng ) && abs( (float) $lng ) <= 180 ) { update_post_meta( $saved, '_vcmmp_burial_lng', (string) (float) $lng ); }
-		return rest_ensure_response( array( 'ok' => true, 'id' => (int) $saved, 'status' => get_post_status( $saved ), 'url' => get_permalink( $saved ), 'message' => $id ? 'اطلاعات صفحه ذخیره شد.' : 'صفحه یادبود ثبت شد.' ) );
+		return rest_ensure_response( array( 'ok' => true, 'id' => (int) $saved, 'status' => get_post_status( $saved ), 'url' => 'publish' === get_post_status( $saved ) ? get_permalink( $saved ) : '', 'requires_payment' => $paid_mode && ! $id, 'fee_amount' => $paid_mode ? absint( $settings['fee_amount'] ?? 0 ) : 0, 'payment_card' => $paid_mode ? (string) $settings['payment_card'] : '', 'payment_owner' => $paid_mode ? (string) ( $settings['payment_owner'] ?? '' ) : '', 'message' => $paid_mode && ! $id ? 'صفحه به‌صورت پیش‌نویس ثبت شد؛ اطلاعات کارت‌به‌کارت را ارسال کنید.' : ( $id ? 'اطلاعات صفحه ذخیره شد.' : 'صفحه یادبود ثبت شد.' ) ) );
 	}
 
 	public static function current_member( WP_REST_Request $request ) {
@@ -499,6 +520,41 @@ final class YadHormoz_Mobile_API {
 				),
 			)
 		);
+	}
+
+	/** Submit a card-transfer tracking reference into the original plugin payment queue. */
+	public static function submit_member_transfer( WP_REST_Request $request ) {
+		$id = absint( $request->get_param( 'id' ) );
+		$post = get_post( $id );
+		$user_id = get_current_user_id();
+		if ( ! $post || 'vcm_memorial' !== $post->post_type || (int) $post->post_author !== $user_id ) {
+			return new WP_Error( 'memorial_forbidden', 'این صفحه متعلق به حساب شما نیست.', array( 'status' => 403 ) );
+		}
+		if ( 'card' !== get_post_meta( $id, '_vcmmp_payment_method', true ) ) {
+			return new WP_Error( 'invalid_payment_method', 'روش پرداخت این صفحه کارت‌به‌کارت نیست.', array( 'status' => 400 ) );
+		}
+		$status = (string) get_post_meta( $id, '_vcmmp_payment_status', true );
+		if ( 'paid' === $status ) { return new WP_Error( 'already_paid', 'این پرداخت قبلاً تأیید شده است.', array( 'status' => 409 ) ); }
+		if ( 'review' === $status ) { return rest_ensure_response( array( 'ok' => true, 'status' => 'review', 'message' => 'درخواست پرداخت شما قبلاً برای مدیر ارسال شده است.' ) ); }
+		$tracking = sanitize_text_field( (string) $request->get_param( 'tracking' ) );
+		if ( '' === $tracking ) { return new WP_Error( 'tracking_required', 'شماره پیگیری تراکنش الزامی است.', array( 'status' => 400 ) ); }
+		$note = sanitize_textarea_field( (string) $request->get_param( 'transfer_note' ) );
+		$amount = absint( get_post_meta( $id, '_vcmmp_fee_amount', true ) );
+		$request_id = wp_insert_post( array( 'post_type' => 'vcmmp_payreq', 'post_status' => 'publish', 'post_title' => 'درخواست پرداخت: ' . get_the_title( $id ), 'post_author' => $user_id ), true );
+		if ( is_wp_error( $request_id ) || ! $request_id ) { return new WP_Error( 'payment_request_failed', 'ثبت درخواست پرداخت انجام نشد.', array( 'status' => 500 ) ); }
+		update_post_meta( $request_id, '_vcmmp_memorial_id', $id );
+		update_post_meta( $request_id, '_vcmmp_owner_id', $user_id );
+		update_post_meta( $request_id, '_vcmmp_request_status', 'pending' );
+		update_post_meta( $request_id, '_vcmmp_transfer_tracking', $tracking );
+		update_post_meta( $request_id, '_vcmmp_transfer_note', $note );
+		update_post_meta( $request_id, '_vcmmp_fee_amount', $amount );
+		update_post_meta( $request_id, '_vcmmp_submitted_at', current_time( 'mysql' ) );
+		update_post_meta( $id, '_vcmmp_transfer_tracking', $tracking );
+		update_post_meta( $id, '_vcmmp_transfer_note', $note );
+		update_post_meta( $id, '_vcmmp_transfer_submitted_at', current_time( 'mysql' ) );
+		update_post_meta( $id, '_vcmmp_payment_request_id', $request_id );
+		update_post_meta( $id, '_vcmmp_payment_status', 'review' );
+		return rest_ensure_response( array( 'ok' => true, 'status' => 'review', 'message' => 'اطلاعات پرداخت برای بررسی مدیر ارسال شد.' ) );
 	}
 
 	/** Return only published memorial information for the native detail screen. */
