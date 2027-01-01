@@ -687,8 +687,6 @@ class _HomePageState extends State<HomePage> {
                 title: Text(entry['title']?.toString() ?? ''),
                 onTap: () {
                   Navigator.pop(context);
-                  final objectType = entry['object']?.toString() ?? '';
-                  final objectId = int.tryParse(entry['object_id']?.toString() ?? '') ?? 0;
                   final label = entry['title']?.toString() ?? '';
                   if (label.contains('ثبت') && (label.contains('متوفی') || label.contains('یادبود'))) {
                     if (authToken == null) { showAccountDialog(); }
