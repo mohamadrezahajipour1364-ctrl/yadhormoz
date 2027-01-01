@@ -448,6 +448,44 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
+  Widget _statsSection() {
+    final stats = mapValue('stats');
+    if (stats['enabled'] != true) return const SizedBox.shrink();
+    final entries = [
+      ('users', 'اعضای ثبت‌نام‌شده', Icons.people_outline),
+      ('memorials', 'صفحات یادبود', Icons.favorite_border),
+      ('visitors', 'بازدید امروز', Icons.visibility_outlined),
+      ('online', 'افراد آنلاین', Icons.circle),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 28),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: const Color(0xFF11110F), borderRadius: BorderRadius.circular(16), border: Border.all(color: gold.withValues(alpha: .32))),
+        child: Column(children: [
+          const Text('آمار یاد هرمز', style: TextStyle(color: Color(0xFFF1C979), fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12),
+          GridView.count(
+            crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+            childAspectRatio: 2.2, crossAxisSpacing: 8, mainAxisSpacing: 8,
+            children: entries.map((entry) => Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(color: const Color(0xFF1A1915), borderRadius: BorderRadius.circular(11), border: Border.all(color: gold.withValues(alpha: .18))),
+              child: Row(children: [
+                Icon(entry.$3, color: const Color(0xFFF1C979), size: 21),
+                const SizedBox(width: 8),
+                Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text((stats[entry.$1] ?? 0).toString(), style: const TextStyle(color: Color(0xFFF1C979), fontWeight: FontWeight.bold, fontSize: 17)),
+                  Text(entry.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.white70)),
+                ])),
+              ]),
+            )).toList(),
+          ),
+        ]),
+      ),
+    );
+  }
+
   Widget _bottomNavigation() {
     final config = mapValue('mobile_menu');
     if (config['enabled'] == false) return const SizedBox.shrink();
@@ -662,6 +700,7 @@ class _HomePageState extends State<HomePage> {
                         section(heading('announcements', 'جدیدترین اعلامیه‌ها'), 'announcements'),
                         section(heading('advertisements', 'تبلیغات'), 'advertisements'),
                         section(heading('articles', 'جدیدترین مقالات'), 'articles'),
+                        _statsSection(),
                         const SizedBox(height: 30),
                         _homeFooter(),
                       ],
