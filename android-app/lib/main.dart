@@ -383,6 +383,12 @@ class _HomePageState extends State<HomePage> {
                       padding: const EdgeInsets.fromLTRB(10, 9, 10, 8),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                         Text(item['title']?.toString() ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, height: 1.4)),
+                        if ((item['ceremony_label'] ?? '').toString().isNotEmpty)
+                          Text(item['ceremony_label'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFF1C979), fontSize: 11)),
+                        if ((item['ceremony_date'] ?? '').toString().isNotEmpty)
+                          Text('تاریخ: ${item['ceremony_date']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 10)),
+                        if ((item['person_category'] ?? '').toString().isNotEmpty)
+                          Text(item['person_category'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFF1C979), fontSize: 11)),
                         const Spacer(),
                         const Row(children: [Text('مشاهده', style: TextStyle(color: Color(0xFFF1C979), fontSize: 12)), Spacer(), Icon(Icons.arrow_back_ios_new, size: 12, color: Color(0xFFF1C979))]),
                       ]),
